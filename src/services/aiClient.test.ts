@@ -108,6 +108,34 @@ describe('createAiClient', () => {
     expect(await run(task, using(slow, quick))).toMatchObject({ source: 'live', model: 'model-2' });
   });
 
+  /** A model that never answers, and records the signal it was given. */
+  const hanging = (signals: AbortSignal[]): Generate => ({ signal }) => {
+    signals.push(signal);
+    return new Promise<string>(() => undefined);
+  };
+
+  it('aborts the losing model once the other one answers', async () => {
+    const signals: AbortSignal[] = [];
+    const run = createAiClient({ sleep: noSleep, headStartMs: 1 });
+    expect(await run(task, using(hanging(signals), () => Promise.resolve(LIVE)))).toMatchObject({ model: 'model-2' });
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+  });
+
+  it('aborts every request still running at the deadline, and starts nothing after it', async () => {
+    const signals: AbortSignal[] = [];
+    const run = createAiClient({ sleep: noSleep, headStartMs: 1, deadlineMs: 20 });
+    expect(await run(task, using(hanging(signals), hanging(signals)))).toMatchObject({ source: 'demo' });
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+
+    const late = vi.fn<Generate>().mockResolvedValue(LIVE);
+    let finishPreparing = () => {};
+    const slowStart = { ...using(late), prepare: () => new Promise<void>((resolve) => (finishPreparing = resolve)) };
+    await run({ ...task, prompt: 'Slow start' }, slowStart);
+    finishPreparing();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(late).not.toHaveBeenCalled();
+  });
+
   it('pauses live requests after a burst, but still serves saved answers', async () => {
     const generate = vi.fn<Generate>().mockResolvedValue(LIVE);
     const run = createAiClient({ sleep: noSleep, limiter: createRateLimiter(1, 60_000) });

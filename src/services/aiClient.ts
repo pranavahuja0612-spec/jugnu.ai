@@ -21,6 +21,8 @@ export interface GenerateRequest {
   system: string;
   prompt: string;
   schema: Record<string, unknown>;
+  /** Aborts once the answer is no longer wanted: another model won, or the deadline passed. */
+  signal: AbortSignal;
 }
 export type Generate = (request: GenerateRequest) => Promise<string>;
 
@@ -99,6 +101,7 @@ export function createAiClient({
       const isBusy = [429, 503].includes(statusOf(error) ?? 0);
       if (!isBusy || isHardFailure(error) || pause > MAX_RETRY_WAIT_MS) throw error;
       await sleep(pause);
+      request.signal.throwIfAborted();
       return route.generate(request);
     }
   }
@@ -122,6 +125,7 @@ export function createAiClient({
     if (early && isHardFailure(early.reason)) throw early.reason;
 
     restingUntil.set(first.model, Date.now() + REST_MS);
+    request.signal.throwIfAborted();
     const fallbackAnswer = finish(fallback, withRetry(fallback, request));
     if (early) return fallbackAnswer;
     return Promise.any([firstAnswer, fallbackAnswer]).catch((error: unknown) => {
@@ -137,11 +141,14 @@ export function createAiClient({
     if (!limiter.tryAcquire()) {
       return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: 'too-fast' };
     }
+    // Aborted when this run ends, which stops the losing model and anything still running past the deadline.
+    const cancel = new AbortController();
     try {
       const { $schema: _dialect, ...schema } = z.toJSONSchema(task.schema);
-      const request = { system: task.system, prompt: task.prompt, schema };
+      const request = { system: task.system, prompt: task.prompt, schema, signal: cancel.signal };
       const answer = async () => {
         await prepare?.();
+        cancel.signal.throwIfAborted();
         return callModels(routes, request, read);
       };
       const tooSlow = wait(deadlineMs).then(() => Promise.reject(new Error('No answer in time')));
@@ -150,6 +157,8 @@ export function createAiClient({
       return { data, source: 'live', provider, model, cached: false, reason: null };
     } catch (error) {
       return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: reasonFor(error) };
+    } finally {
+      cancel.abort();
     }
   };
 }

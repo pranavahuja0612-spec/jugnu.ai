@@ -9,7 +9,7 @@ import { reflectionPrompt, SYSTEM_PROMPT } from './prompts';
 import { reflectionSchema } from './schemas';
 
 const PADDING = 'x'.repeat(30);
-const REQUEST = { system: 's', prompt: 'p', schema: {} };
+const REQUEST = { system: 's', prompt: 'p', schema: {}, signal: new AbortController().signal };
 const FREE_TIER_ALLOWLIST = [
   'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
@@ -62,6 +62,29 @@ describe('OpenAI-compatible providers', () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 429, headers: { 'retry-after': '3' } })));
     const call = connectionFor(`gsk_${PADDING}`).routes[0]?.generate(REQUEST);
     await expect(call).rejects.toMatchObject({ status: 429, retryAfterMs: 3000 });
+  });
+});
+
+describe('cancelling', () => {
+  it.each([
+    ['Gemini', `AIza${PADDING}`],
+    ['Groq', `gsk_${PADDING}`],
+    ['OpenRouter', `sk-or-${PADDING}`],
+  ])('stops the %s network request when the signal aborts', async (_provider, key) => {
+    let sent: AbortSignal | undefined;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal ?? (input as Request).signal;
+      sent = signal;
+      return new Promise<Response>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    });
+    const cancel = new AbortController();
+    const call = connectionFor(key).routes[0]?.generate({ ...REQUEST, signal: cancel.signal });
+    const failed = expect(call).rejects.toThrow();
+    await vi.waitFor(() => expect(sent).toBeDefined());
+    expect(sent?.aborted).toBe(false);
+    cancel.abort();
+    await failed;
+    expect(sent?.aborted).toBe(true);
   });
 });
 
