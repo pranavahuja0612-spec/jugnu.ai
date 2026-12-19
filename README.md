@@ -66,17 +66,18 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 | Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
 | Loaded when needed | The Gemini and Firebase code, the Ask, Plan, and Story steps, the demo engine, and the sample data download only when first used. With `zod/mini`, this cut the main bundle from 444 kB to 373 kB (144 kB to 124 kB gzipped), landing screen included. | `src/App.tsx`, `src/hooks/useWorkspace.ts`, `src/services/gemini.ts` |
 | Cancelled requests | Every model call carries an `AbortSignal`. It stops when you switch sample, clear, edit entries, or ask a new question, at the 20-second deadline, and for the model that loses the race. | `src/services/aiClient.ts`, `src/hooks/useWorkspace.ts` |
+| Draws only what changed | Insight, answer, and plan cards and the garden panels are memoised. The privacy check runs once per change and is shared with the Story's out-of-date check. | `src/components/InsightCard.tsx`, `src/hooks/useWorkspace.ts` |
 | Lazy 3D garden | Three.js stays out of the first page load and downloads only when the garden opens. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
 
 ## Security
 
 - **No Gemini key in the site.** Requests go through Firebase AI Logic.
-- **App Check support.** Set `VITE_RECAPTCHA_SITE_KEY` at build time and turn on enforcement in Firebase, and only this site can use the project's Gemini quota. See `.env.example`.
+- **App Check support.** Uses reCAPTCHA Enterprise. Set `VITE_RECAPTCHA_SITE_KEY` at build time and turn on enforcement in Firebase, and only this site can use the project's Gemini quota. See `.env.example`.
 - **Request limit.** A sliding window allows 12 live requests a minute in each tab (`src/utils/rateLimiter.ts`).
 - **Prompt injection defence.** User text goes inside `<untrusted_...>` blocks with angle brackets escaped, so a note can't close the block and pose as instructions.
 - **Safe JSON uploads.** `__proto__`, `constructor`, and `prototype` keys are dropped at every depth of an uploaded file (`src/utils/parser.ts`).
 - **Clear key and wipe data.** One button at the foot of every step cancels running requests and resets the key, notes, results, and saved answers held in memory.
-- **Security headers.** A strict Content-Security-Policy and Strict-Transport-Security, plus `nosniff`, frame blocking, and a referrer policy, in `firebase.json`.
+- **Security headers.** A strict Content-Security-Policy that names each Google host exactly, with no wildcards, and Strict-Transport-Security, plus `nosniff`, frame blocking, and a referrer policy, in `firebase.json`.
 - **No outside assets.** All 3D shapes, textures, and Web Audio sound are built in code with no external textures, models, or audio files, so the Content-Security-Policy did not need loosening.
 
 ## Accessibility
@@ -106,6 +107,8 @@ No key is needed. To use another provider, choose the badge at the top right and
 npm test
 npm run build
 ```
+
+Separate tests check that an unrelated change does not redraw an insight card, that 5,000 entries are parsed, indexed, and turned into a garden within a time limit, and that no entry or note text reaches browser storage.
 
 The tests cover parsing, quotes, privacy, the AI client, rate limits, the token budget, offline search, garden growth rules, 3D geometry, and sound. `src/App.integration.test.tsx` runs the main workflows through the real interface.
 
