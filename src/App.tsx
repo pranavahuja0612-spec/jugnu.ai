@@ -1,4 +1,4 @@
-import { KeyRound, Lock, X } from 'lucide-react';
+import { KeyRound, Lock, Trash2, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { JugnuFigure } from './components/JugnuMascot';
@@ -93,7 +93,7 @@ function NoticeText({ text, onDismiss }: { text: string; onDismiss: () => void }
 
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, entries, insights, reflection, garden, lastSource, connection, actions } = workspace;
+  const { tab, busy, notice, entries, insights, reflection, garden, lastSource, connection, wipes, actions } = workspace;
   const [isKeyOpen, setIsKeyOpen] = useState(false);
   const [audio] = useState(createAmbientAudio);
   useGardenChimes(garden, audio);
@@ -172,7 +172,7 @@ export function App() {
         <div role="tabpanel" id={STEP_PANEL_ID} aria-labelledby={stepTabId(tab)}>
           <HasMovedContext value={hasMoved}>
             {/* A step that cannot download says so, and the header and other steps stay usable. */}
-            <ErrorBoundary key={tab}>
+            <ErrorBoundary key={`${tab}-${wipes}`}>
               <Suspense fallback={<p className="text-xl text-muted">Opening this step…</p>}>
                 <CurrentTab workspace={workspace} />
               </Suspense>
@@ -181,9 +181,14 @@ export function App() {
         </div>
       </main>
 
-      <footer className="no-print mt-16 max-w-3xl text-base text-muted">
-        Live results send your notes to {connection.provider}. Free plans may use them to improve their products, so leave out
-        anything you would not want shared with them. Jugnu itself saves nothing.
+      <footer className="no-print mt-16 max-w-3xl space-y-4 text-base text-muted">
+        <p>
+          Live results send your notes to {connection.provider}. Free plans may use them to improve their products, so leave out
+          anything you would not want shared with them. Jugnu itself saves nothing.
+        </p>
+        <Button size="small" onClick={actions.wipeAll}>
+          <Trash2 aria-hidden size={18} /> Clear key and wipe data
+        </Button>
       </footer>
 
       {isKeyOpen && (

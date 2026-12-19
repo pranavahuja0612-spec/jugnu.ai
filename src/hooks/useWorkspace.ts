@@ -49,6 +49,8 @@ interface State {
   notice: Notice | null;
   /** Where the most recent result came from, or null before the first one. */
   lastSource: Provenance['source'] | null;
+  /** Goes up on every wipe, so half-typed text in the steps is dropped too. */
+  wipes: number;
   /** Hosted Gemini by default, or a key held in memory until the page is refreshed. */
   connection: Connection;
 }
@@ -57,7 +59,7 @@ const NOTHING_GENERATED = {
   reflection: null, answers: [], plan: null, story: null, challengeId: null, committed: [], confirmed: [], gardenFocus: null, mistArea: null,
 };
 const INITIAL: State = {
-  tab: 'year', entries: [], sample: null, ...NOTHING_GENERATED, busy: [], notice: null, lastSource: null, connection: connectionFor(),
+  tab: 'year', entries: [], sample: null, ...NOTHING_GENERATED, busy: [], notice: null, lastSource: null, wipes: 0, connection: connectionFor(),
 };
 /** The demo engine and its prepared results are only downloaded once there is something to read. */
 const loadDemo = () => import('../services/demoEngine');
@@ -305,6 +307,14 @@ export function useWorkspace() {
   );
   const clearAll = useCallback(() => resetWith({ entries: [], sample: null }), [resetWith]);
 
+  /** Returns everything held in memory to how the page first opened: key, notes, results, and saved answers. */
+  const wipeAll = useCallback(() => {
+    runAi.forget();
+    preview.current = null;
+    const wipes = latest.current.wipes + 1;
+    resetWith({ ...INITIAL, wipes, notice: info('Key cleared and data wiped. This tab holds nothing of yours now.') });
+  }, [resetWith, runAi]);
+
   const addText = useCallback(
     (text: string, source = 'Pasted notes'): boolean => {
       if (!text.trim()) {
@@ -497,12 +507,12 @@ export function useWorkspace() {
 
   const actions = useMemo(
     () => ({
-      openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
+      openTab, openSample, clearAll, wipeAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, toggleNoteShare, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
       clearMist, showInsight, focusGarden, toggleDare, toggleConfirm,
     }),
     [
-      openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
+      openTab, openSample, clearAll, wipeAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, toggleNoteShare, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
       clearMist, showInsight, focusGarden, toggleDare, toggleConfirm,
     ],

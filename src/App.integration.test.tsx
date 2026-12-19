@@ -13,14 +13,17 @@ const refuse = () => Promise.reject(Object.assign(new Error('off'), { status: 40
 const model = vi.hoisted(() => ({
   generate: (_request: { prompt: string; signal: AbortSignal }): Promise<string> => Promise.reject(new Error('not set')),
 }));
-vi.mock('./services/connections', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./services/connections')>()),
-  connectionFor: (): Connection => ({
-    provider: 'Gemini',
-    routes: [{ model: 'test', generate: (request) => model.generate(request) }],
-    entryTokenBudget: 30_000,
-  }),
-}));
+vi.mock('./services/connections', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./services/connections')>();
+  return {
+    ...actual,
+    connectionFor: (key = ''): Connection => ({
+      provider: actual.detectProvider(key) ?? 'Gemini',
+      routes: [{ model: 'test', generate: (request) => model.generate(request) }],
+      entryTokenBudget: 30_000,
+    }),
+  };
+});
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -215,6 +218,46 @@ describe('AI key button', () => {
     await user.click(button('Connect'));
     expect(await screen.findByRole('heading', { name: 'What your year shows' })).toBeVisible();
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('sk-or-');
+  });
+});
+
+describe('Clear key and wipe data', () => {
+  it('drops the key, notes, results, half-typed text, and saved answers', async () => {
+    const generate = vi.fn(() => Promise.resolve(JSON.stringify({ insights: [], admissions: [] })));
+    model.generate = generate;
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await user.click(button('Live Gemini. Change AI key'));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('API key'), 'gsk_' + 'x'.repeat(30));
+    await user.click(button('Connect'));
+    expect(await screen.findByRole('button', { name: 'Live Groq. Change AI key' })).toBeVisible();
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    await openStep(user, 'Step 1: Your Year');
+    await user.type(screen.getByRole('textbox', { name: 'Paste your notes' }), 'Half a secret');
+
+    await user.click(button('Clear key and wipe data'));
+    expect(screen.getByRole('status')).toHaveTextContent('Key cleared and data wiped');
+    expect(button('Live Gemini. Change AI key')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Paste your notes' })).toHaveValue('');
+    expect(screen.queryByRole('region', { name: 'Loaded now' })).not.toBeInTheDocument();
+    expect(screen.getByText('Secret Jar: 0')).toBeVisible();
+
+    // The same sample with the same model is asked again, because no answer was kept.
+    await openSample(user, 'Try Rich Year');
+    expect(generate).toHaveBeenCalledTimes(3);
+  });
+
+  it('cancels a request that is still running', async () => {
+    let signal: AbortSignal | undefined;
+    model.generate = (request) => {
+      signal = request.signal;
+      return new Promise(() => undefined);
+    };
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    await waitFor(() => expect(signal?.aborted).toBe(false));
+    await user.click(button('Clear key and wipe data'));
+    expect(signal?.aborted).toBe(true);
   });
 });
 

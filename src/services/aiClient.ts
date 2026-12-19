@@ -135,7 +135,7 @@ export function createAiClient({
   }
 
   /** Rejects only when the caller's own signal aborts. Every other problem gives the demo result. */
-  return async function run<T>(
+  async function run<T>(
     task: AiTask<T>,
     { provider, routes, prepare }: Connection,
     caller?: AbortSignal,
@@ -174,5 +174,12 @@ export function createAiClient({
       caller?.removeEventListener('abort', stop);
       cancel.abort();
     }
+  }
+
+  /** Drops every saved answer. The request limit stays, so wiping is no way around it. */
+  const forget = () => {
+    cache.clear();
+    restingUntil.clear();
   };
+  return Object.assign(run, { forget });
 }
