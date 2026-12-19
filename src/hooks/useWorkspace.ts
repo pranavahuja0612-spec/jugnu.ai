@@ -30,11 +30,10 @@ interface State {
   challengeId: string | null;
   busy: TaskName[];
   notice: string | null;
-  sessionKey: string;
 }
 
 const NOTHING_GENERATED = { reflection: null, answers: [], plan: null, story: null, challengeId: null };
-const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, sessionKey: '' };
+const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null };
 
 const entriesPrint = (entries: Entry[]) => hashText(entries.map((entry) => entry.id + entry.text).join('|'));
 const insightsPrint = (insights: Insight[]) =>
@@ -62,7 +61,7 @@ export function useWorkspace() {
       if (running) return running;
       const startedIn = session.current;
       update({ busy: [...latest.current.busy, name], notice: null });
-      const connection = selectConnection(latest.current.sessionKey);
+      const connection = selectConnection();
       const promise = runAi({ ...task, name, system: SYSTEM_PROMPT }, connection).then(({ data, ...provenance }) => {
         if (session.current !== startedIn) return;
         inFlight.current.delete(name);
@@ -140,7 +139,6 @@ export function useWorkspace() {
   );
   const openSample = useCallback((id: SampleId) => resetWith({ entries: loadSample(id) }), [resetWith]);
   const clearAll = useCallback(() => resetWith({ entries: [] }), [resetWith]);
-  const connect = useCallback((sessionKey: string) => resetWith({ sessionKey, tab: 'year' }), [resetWith]);
 
   const addText = useCallback(
     (text: string, source = 'Pasted notes'): boolean => {
@@ -277,11 +275,11 @@ export function useWorkspace() {
 
   const actions = useMemo(
     () => ({
-      openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
+      openTab, openSample, clearAll, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, setNotice,
     }),
     [
-      openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
+      openTab, openSample, clearAll, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, setNotice,
     ],
   );

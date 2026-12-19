@@ -9,7 +9,7 @@ const TIMEOUT_MS = 60_000;
  */
 const LOCAL_DEV_KEY: string = import.meta.env.DEV ? (import.meta.env.VITE_GEMINI_API_KEY ?? '') : '';
 
-/** Calls Gemini directly with a key held in memory. Google is asked not to store the request. */
+/** Calls Gemini directly with the local development key. Google is asked not to store the request. */
 const withKey =
   (apiKey: string): Generate =>
   async ({ system, prompt, schema }) => {
@@ -48,10 +48,9 @@ const hosted: Generate = async ({ system, prompt, schema }) => {
   return (await model.generateContent(prompt)).response.text();
 };
 
-/** Picks the live connection: a key typed into the app, then the local key, then Firebase. */
-export function selectConnection(sessionKey: string): Generate {
-  const key = sessionKey || LOCAL_DEV_KEY;
-  return key ? withKey(key) : hosted;
+/** Local development can use its own key. The public site always goes through Firebase. */
+export function selectConnection(): Generate {
+  return LOCAL_DEV_KEY ? withKey(LOCAL_DEV_KEY) : hosted;
 }
 
 export const runAi = createAiClient();

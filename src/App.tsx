@@ -1,8 +1,6 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
 import { AskTab } from './components/AskTab';
 import { JugnuFigure } from './components/JugnuMascot';
-import { KeyDialog } from './components/KeyDialog';
 import { PlanTab } from './components/PlanTab';
 import { ReflectionTab } from './components/ReflectionTab';
 import { StoryTab } from './components/StoryTab';
@@ -70,9 +68,8 @@ function CurrentTab({ workspace }: { workspace: Workspace }) {
 
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, reflection, sessionKey, actions } = workspace;
+  const { tab, busy, notice, reflection, actions } = workspace;
   const showsLive = reflection?.provenance.source !== 'demo';
-  const [isKeyOpen, setIsKeyOpen] = useState(false);
   const currentTask = busy[0];
 
   return (
@@ -89,9 +86,6 @@ export function App() {
           <span className={`border-2 px-3 py-2 text-base font-bold ${showsLive ? 'border-amber text-amber' : 'border-line text-cream'}`}>
             {showsLive ? 'Live Gemini' : 'Demo mode'}
           </span>
-          <Button size="small" onClick={() => setIsKeyOpen(true)}>
-            {sessionKey ? 'Change key' : 'Use my own key'}
-          </Button>
         </div>
       </header>
 
@@ -132,16 +126,6 @@ export function App() {
         <CurrentTab workspace={workspace} />
       </main>
 
-      {isKeyOpen && (
-        <KeyDialog
-          hasKey={sessionKey !== ''}
-          onClose={() => setIsKeyOpen(false)}
-          onSave={(key) => {
-            actions.connect(key);
-            setIsKeyOpen(false);
-          }}
-        />
-      )}
     </div>
   );
 }
