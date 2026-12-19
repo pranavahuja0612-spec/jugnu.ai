@@ -1,4 +1,3 @@
-import { Trees } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { Workspace } from '../hooks/useWorkspace';
 import type { GardenView } from '../types';
@@ -9,9 +8,8 @@ import { canUseWebGL } from '../utils/webgl';
 import { Garden2D } from './Garden2D';
 import { GardenDrawer } from './GardenDrawer';
 import { LandmarkDock } from './LandmarkDock';
-import { Button } from './ui';
 
-/** Three.js is large, so it is only downloaded when someone enters the 3D garden. */
+/** Three.js is large, so it is only downloaded when someone opens the garden. */
 const NightGarden3D = lazy(() => import('./NightGarden3D'));
 
 const VIEWS: { id: GardenView; label: string; note: string }[] = [
@@ -36,10 +34,8 @@ class CanvasBoundary extends Component<{ fallback: ReactNode; children: ReactNod
 export function NightGarden({ workspace }: { workspace: Workspace }) {
   const { garden, gardenFocus, insights, dares, planIsCurrent, busy, actions } = workspace;
   const [view, setView] = useState<GardenView>('year');
-  const [can3D, setCan3D] = useState(canUseWebGL);
-  // The flat drawing shows first. The 3D code is only downloaded when someone asks for it.
-  const [isEntered, setIsEntered] = useState(false);
-  const switchTo2D = useCallback(() => setCan3D(false), []);
+  const [has3D, setHas3D] = useState(canUseWebGL);
+  const switchTo2D = useCallback(() => setHas3D(false), []);
 
   const frame = useMemo((): GardenFrame | null => {
     if (!garden) return null;
@@ -98,7 +94,7 @@ export function NightGarden({ workspace }: { workspace: Workspace }) {
           ))}
         </div>
         <div className="h-[26rem] sm:h-[34rem] lg:h-[38rem]">
-          {isEntered && can3D ? (
+          {has3D ? (
             <CanvasBoundary fallback={flat}>
               <Suspense fallback={<p className="flex size-full items-center justify-center text-xl text-muted">Lighting the garden…</p>}>
                 <NightGarden3D frame={frame} onFocus={actions.focusGarden} onFail={switchTo2D} />
@@ -108,13 +104,6 @@ export function NightGarden({ workspace }: { workspace: Workspace }) {
             flat
           )}
         </div>
-        {can3D && !isEntered && (
-          <div className="border-t-2 border-line bg-surface p-3">
-            <Button variant="primary" className="w-full" onClick={() => setIsEntered(true)}>
-              <Trees aria-hidden size={22} /> Enter the 3D garden
-            </Button>
-          </div>
-        )}
         {view === 'ahead' && (
           <p
             role="note"

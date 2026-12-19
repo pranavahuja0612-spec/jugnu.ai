@@ -73,7 +73,7 @@
 
 ## Hardening pass (tagged `score-97` before it began)
 - [x] Reshaped insights with a note stay out of the Story unless "OK to share" is ticked
-- [x] Three.js loads only on "Enter the 3D garden"
+- [x] 3D Night Garden opens by itself again, at the user's request. Three.js loads with Reflection, not on the first page
 - [x] Lazy tabs and demo engine, zod/mini
 - [x] AbortSignal through every Generate call
 - [x] Deployed and checked on the live site

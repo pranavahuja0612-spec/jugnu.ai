@@ -1,18 +1,24 @@
+import { List, Trees, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
-import type { Workspace } from '../hooks/useWorkspace';
+import type { ReflectionView, Workspace } from '../hooks/useWorkspace';
 import { INSIGHT_KINDS } from '../types';
 import { KIND_LABEL, countLabel } from '../utils/labels';
 import { InsightCard } from './InsightCard';
 import { NightGarden } from './NightGarden';
 import { Button, SourceTag, TabHeading } from './ui';
 
-/** Every insight, grouped by kind. Those open in the landmark panel above are not repeated. */
+const VIEWS: { id: ReflectionView; label: string; icon: LucideIcon }[] = [
+  { id: 'garden', label: '3D Night Garden', icon: Trees },
+  { id: 'list', label: 'Evidence List', icon: List },
+];
+
+/** Every insight at once, grouped by kind. */
 function EvidenceGroups({ workspace }: { workspace: Workspace }) {
-  const { insights, entries, privacy, gardenFocus, actions } = workspace;
+  const { insights, entries, privacy, actions } = workspace;
   const privateIds = useMemo(() => new Set(entries.filter((entry) => entry.isPrivate).map((entry) => entry.id)), [entries]);
   const shareableIds = useMemo(() => new Set(privacy.shareableInsights.map((insight) => insight.id)), [privacy]);
   return INSIGHT_KINDS.map((kind) => {
-    const group = insights.filter((insight) => insight.kind === kind && insight.lifeArea !== gardenFocus);
+    const group = insights.filter((insight) => insight.kind === kind);
     if (group.length === 0) return null;
     return (
       <section key={kind} aria-labelledby={`${kind}-title`}>
@@ -39,7 +45,7 @@ function EvidenceGroups({ workspace }: { workspace: Workspace }) {
 }
 
 export function ReflectionTab({ workspace }: { workspace: Workspace }) {
-  const { reflection, insights, entries, reflectionStale, actions } = workspace;
+  const { reflection, insights, entries, reflectionStale, reflectionView, actions } = workspace;
   if (!reflection) return null;
 
   return (
@@ -58,8 +64,20 @@ export function ReflectionTab({ workspace }: { workspace: Workspace }) {
         </div>
       )}
 
-      <NightGarden workspace={workspace} />
-      <EvidenceGroups workspace={workspace} />
+      <div role="group" aria-label="How to view your reflection" className="flex flex-wrap gap-3">
+        {VIEWS.map(({ id, label, icon: Icon }) => (
+          <Button
+            key={id}
+            aria-pressed={reflectionView === id}
+            className={reflectionView === id ? 'border-amber text-amber' : ''}
+            onClick={() => actions.setReflectionView(id)}
+          >
+            <Icon aria-hidden size={22} /> {label}
+          </Button>
+        ))}
+      </div>
+
+      {reflectionView === 'garden' && <NightGarden workspace={workspace} />}
 
       <section aria-labelledby="admission-title" className="border-2 border-cream bg-cream p-6 text-night sm:p-8">
         <h3 id="admission-title" className="font-display text-3xl font-extrabold sm:text-4xl">
@@ -81,6 +99,7 @@ export function ReflectionTab({ workspace }: { workspace: Workspace }) {
           There isn’t enough here for an honest insight yet. Add a few more notes and reflect again.
         </p>
       )}
+      {reflectionView === 'list' && <EvidenceGroups workspace={workspace} />}
       <div className="flex flex-wrap gap-4">
         <Button variant="primary" onClick={() => void actions.openTab('ask')}>
           Ask about your year

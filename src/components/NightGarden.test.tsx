@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { App } from '../App';
 import '../test/setup';
 
@@ -20,17 +20,11 @@ vi.mock('../services/connections', () => ({
   }),
 }));
 
-describe('3D garden', () => {
-  it('shows the flat garden and the cards first, and loads the 3D code only on request', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Try Rich Year' }));
-    expect(await screen.findByTestId('garden-2d')).toBeInTheDocument();
-    expect(screen.getAllByRole('article').length).toBeGreaterThan(0);
-    expect(load).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Enter the 3D garden' }));
-    expect(await screen.findByTestId('garden-3d')).toBeInTheDocument();
-    expect(load).toHaveBeenCalledOnce();
-  });
+it('leaves the 3D code out of the first page load, then opens Reflection on the 3D garden', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  expect(load).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Try Rich Year' }));
+  expect(await screen.findByTestId('garden-3d')).toBeInTheDocument();
+  expect(load).toHaveBeenCalledOnce();
 });

@@ -10,7 +10,7 @@
 ## Try it in two minutes
 
 1. Open the app and choose **Try Rich Year**: a solo founder's year with 27 entries from a journal, a spreadsheet, and a project log. Two sensitive entries start locked.
-2. **Reflection** opens by itself on the **Night Garden**: seven landmarks around a campfire and a Secret Jar for locked items, drawn flat with every insight card below. **Enter the 3D garden** turns it into a 3D island. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. Choose a landmark to see its insights, exact quotes, dates, and evidence strength, or toggle between **This Year (Evidence)** and **Year Ahead (Garden Forecast)**. Misty landmarks have a **Clear Mist with Jugnu** button that opens **Ask & Reshape**.
+2. **Reflection** opens by itself on the **Night Garden**, a 3D island with seven landmarks around a campfire and a Secret Jar for locked items. One button switches to **Evidence List**. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. Choose a landmark to see its insights, exact quotes, dates, and evidence strength, or toggle between **This Year (Evidence)** and **Year Ahead (Garden Forecast)**. Misty landmarks have a **Clear Mist with Jugnu** button that opens **Ask & Reshape**.
 3. Open **Ask & Reshape**. Ask "Which months drained me most, and why?", then challenge a conclusion you disagree with.
 4. Open **Plan**. Actions follow your corrected version. Commit to a dare in **Plan** or in a landmark drawer to raise that landmark's shown tier by one without changing its evidence tier or confidence badge.
 5. Open **Story**. The Privacy Check shows how many private items were left out. Lock something else and sharing switches off until you refresh the story.
@@ -66,7 +66,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 | Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
 | Loaded when needed | The Gemini and Firebase code, the Ask, Plan, and Story steps, the demo engine, and the sample data download only when first used. With `zod/mini`, this cut the main bundle from 444 kB to 366 kB (144 kB to 122 kB gzipped). | `src/App.tsx`, `src/hooks/useWorkspace.ts`, `src/services/gemini.ts` |
 | Cancelled requests | Every model call carries an `AbortSignal`. It stops when you switch sample, clear, edit entries, or ask a new question, at the 20-second deadline, and for the model that loses the race. | `src/services/aiClient.ts`, `src/hooks/useWorkspace.ts` |
-| Lazy 3D garden | Three.js downloads only when you tap **Enter the 3D garden**. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
+| Lazy 3D garden | Three.js stays out of the first page load and downloads only when the garden opens. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
 
 ## Security
 
