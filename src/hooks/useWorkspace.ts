@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { loadSample, type SampleId } from '../data/samples';
-import type { AiTask } from '../services/aiClient';
 import { demoAnswer, demoPlan, demoReflection, demoReshape, demoStory } from '../services/demoEngine';
-import { runAi, selectConnection } from '../services/gemini';
+import { createAiClient, type AiTask } from '../services/aiClient';
+import { connectionFor, type Connection } from '../services/connections';
 import { answerPrompt, planPrompt, reflectionPrompt, reshapePrompt, storyPrompt, SYSTEM_PROMPT } from '../services/prompts';
 import { answerSchema, planSchema, reflectionSchema, reshapeSchema, storySchema } from '../services/schemas';
 import type { Admission, Answer, Entry, Insight, LifeArea, PlanAction, Provenance, Story } from '../types';
@@ -10,6 +10,7 @@ import { buildInsights, capConfidence, resolveEvidence } from '../utils/evidence
 import { hashText } from '../utils/hash';
 import { checkFile, isGibberish, parseContent } from '../utils/parser';
 import { getPrivacyView, scrubStory } from '../utils/privacy';
+import { fitEntries } from '../utils/tokens';
 
 export type TabId = 'year' | 'reflection' | 'ask' | 'plan' | 'story';
 export type TaskName = 'reflection' | 'answer' | 'reshape' | 'plan' | 'story';
@@ -30,10 +31,13 @@ interface State {
   challengeId: string | null;
   busy: TaskName[];
   notice: string | null;
+  /** Hosted Gemini by default, or a key held in memory until the page is refreshed. */
+  connection: Connection;
 }
 
 const NOTHING_GENERATED = { reflection: null, answers: [], plan: null, story: null, challengeId: null };
-const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null };
+const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, connection: connectionFor() };
+const runAi = createAiClient();
 
 const entriesPrint = (entries: Entry[]) => hashText(entries.map((entry) => entry.id + entry.text).join('|'));
 const insightsPrint = (insights: Insight[]) =>
@@ -61,8 +65,7 @@ export function useWorkspace() {
       if (running) return running;
       const startedIn = session.current;
       update({ busy: [...latest.current.busy, name], notice: null });
-      const connection = selectConnection();
-      const promise = runAi({ ...task, name, system: SYSTEM_PROMPT }, connection).then(({ data, ...provenance }) => {
+      const promise = runAi({ ...task, name, system: SYSTEM_PROMPT }, latest.current.connection).then(({ data, ...provenance }) => {
         if (session.current !== startedIn) return;
         inFlight.current.delete(name);
         update({ busy: latest.current.busy.filter((item) => item !== name) });
@@ -75,13 +78,21 @@ export function useWorkspace() {
   );
 
   const reflect = useCallback(() => {
-    const { entries } = latest.current;
+    const { entries, connection } = latest.current;
+    const readable = fitEntries(entries, connection.entryTokenBudget);
     return perform(
       'reflection',
-      { prompt: reflectionPrompt(entries), schema: reflectionSchema, demo: () => demoReflection(entries) },
+      { prompt: reflectionPrompt(readable), schema: reflectionSchema, demo: () => demoReflection(entries) },
       (data, provenance) => {
         const value = { insights: buildInsights(data.insights, entries), admissions: data.admissions };
-        update({ reflection: { value, madeFrom: entriesPrint(entries), provenance }, challengeId: null });
+        const skipped = provenance.source === 'live' && readable.length < entries.length;
+        update({
+          reflection: { value, madeFrom: entriesPrint(entries), provenance },
+          challengeId: null,
+          notice: skipped
+            ? `${provenance.provider}’s free limit fits ${readable.length} of ${entries.length} entries at once. Jugnu read that many, spread across your year.`
+            : null,
+        });
       },
     );
   }, [perform, update]);
@@ -138,6 +149,7 @@ export function useWorkspace() {
     [update],
   );
   const openSample = useCallback((id: SampleId) => resetWith({ entries: loadSample(id) }), [resetWith]);
+  const connect = useCallback((connection: Connection) => resetWith({ connection, tab: 'year' }), [resetWith]);
   const clearAll = useCallback(() => resetWith({ entries: [] }), [resetWith]);
 
   const addText = useCallback(
@@ -215,10 +227,11 @@ export function useWorkspace() {
         update({ notice: `${question ? 'I can’t read that question.' : 'Type a question first.'} Or use one of the starters.` });
         return;
       }
-      const { entries } = latest.current;
+      const { entries, connection } = latest.current;
+      const readable = fitEntries(entries, connection.entryTokenBudget);
       await perform(
         'answer',
-        { prompt: answerPrompt(question, entries), schema: answerSchema, demo: () => demoAnswer(question, entries) },
+        { prompt: answerPrompt(question, readable), schema: answerSchema, demo: () => demoAnswer(question, entries) },
         (data, provenance) => {
           const points = data.points
             .map((point) => ({ ...point, evidence: resolveEvidence(point.evidence, entries) }))
@@ -236,15 +249,17 @@ export function useWorkspace() {
   const reshape = useCallback(
     async (insightId: string, rawNote: string): Promise<boolean> => {
       const note = rawNote.trim();
-      const { entries, reflection } = latest.current;
+      const { entries, reflection, connection } = latest.current;
       const insight = reflection?.value.insights.find((item) => item.id === insightId);
       if (!insight || !note || isGibberish(note)) {
         update({ notice: 'Tell Jugnu what is wrong or missing, in a sentence or two.' });
         return false;
       }
+      const cited = new Set(insight.evidence.map((item) => item.entryId));
+      const readable = fitEntries(entries, connection.entryTokenBudget, cited);
       await perform(
         'reshape',
-        { prompt: reshapePrompt(insight, note, entries), schema: reshapeSchema, demo: () => demoReshape(insight, note) },
+        { prompt: reshapePrompt(insight, note, readable), schema: reshapeSchema, demo: () => demoReshape(insight, note) },
         (data) => {
           const found = resolveEvidence(data.evidence, entries);
           const evidence = found.length > 0 ? found : insight.evidence;
@@ -275,11 +290,11 @@ export function useWorkspace() {
 
   const actions = useMemo(
     () => ({
-      openTab, openSample, clearAll, addText, addFiles, toggleEntry, setAreaPrivate,
+      openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, setNotice,
     }),
     [
-      openTab, openSample, clearAll, addText, addFiles, toggleEntry, setAreaPrivate,
+      openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, setNotice,
     ],
   );

@@ -43,12 +43,20 @@ The full prompts are in [PROMPTS.md](PROMPTS.md), and the code is in [src/servic
 
 ## Live and demo results
 
-Every result says where it came from. If Gemini is unavailable, the app retries rate limits, then shows a result labelled **Demo result**. The samples use prepared demo content. For your own notes, demo mode only counts themes and matches keywords.
+Every result says where it came from and which model wrote it. Jugnu only calls free-tier models:
+
+| Provider | First choice | Fallback |
+|---|---|---|
+| Gemini (built in) | `gemini-3.8-flash` | `gemini-3.5-flash-lite` |
+| Groq (own key) | `openai/gpt-oss-120b` | `openai/gpt-oss-20b` |
+| OpenRouter (own key) | `z-ai/glm-5.3:free` | `openrouter/free` |
+
+If the first model is slow or busy, Jugnu moves to the fallback and rests the first for five minutes. If both fail, it shows a result labelled **Demo result**. The samples use prepared demo content. For your own notes, demo mode only counts themes and matches keywords.
 
 ## What to know about privacy
 
 - Nothing is saved. Refreshing the page clears your notes.
-- In live mode, your notes go to Google's Gemini API. Locked entries are included for your private reflection, but not for the Story.
+- In live mode, your notes go to the provider shown on screen, which is Google Gemini by default. Free plans may use them to improve their products. Locked entries are included for your private reflection, but not for the Story.
 - The final check catches exact wording, amounts, names, and common sensitive words. It can miss a loose paraphrase, so read your story before sharing it.
 
 ## Run it yourself
@@ -58,7 +66,7 @@ npm install
 npm run dev
 ```
 
-For live Gemini on your computer, copy `.env.example` to `.env.local` and add your own key. Production builds ignore that file, so the key can't end up in the public site.
+No key is needed. To test another provider, open the app with `/?connect` at the end of the address and paste a Gemini, Groq, or OpenRouter key. It stays in memory until you refresh.
 
 ```bash
 npm test

@@ -1,6 +1,14 @@
 import type { FirebaseOptions } from 'firebase/app';
 
-export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+/**
+ * Free-tier models only, tried in order. Never add a paid-only model here:
+ * src/services/connections.test.ts fails if one appears.
+ */
+export const FREE_MODELS = {
+  Gemini: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+  Groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
+  OpenRouter: ['z-ai/glm-5.3:free', 'openrouter/free'],
+} as const;
 
 /**
  * Public Firebase web config. These values identify the project and are safe to publish.

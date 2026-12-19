@@ -42,8 +42,8 @@
 - [x] 25-27 min: Git checkpoint and local preview
 - [ ] 27-30 min: user test, publish, submit
 
-- [ ] BLOCKED: live Gemini. The key has no credit (error 402). Top up or use another key.
-- [ ] Hosted Gemini: register the web app, turn on Firebase AI Logic, fill in `src/config.ts`, deploy
+- [x] Hosted Gemini through Firebase AI Logic, with no key in the site
+- [x] Free-tier models only, with Groq and OpenRouter key detection at `/?connect`
 
 ## Main Round Expansion (queued, do not build yet)
 - [ ] Night Garden map: 6 areas (people, work, rest, money, joy, growth) lit by how much evidence each has. Entries and insights already carry a `lifeArea` tag for this.
@@ -70,11 +70,11 @@
 - [ ] Git checkpoint
 
 ## Phase 4 (0:55-1:50): Live Gemini
-- [ ] Gemini API connected with a strict response schema
-- [ ] Live results fill the structured cards
-- [ ] Identical inputs cached
+- [x] Gemini API connected with a strict response schema
+- [x] Live results fill the structured cards
+- [x] Identical inputs cached
 - [ ] 429 retry and graceful fallback tested
-- [ ] Runtime system prompt saved in `PROMPTS.md`
+- [x] Runtime system prompt saved in `PROMPTS.md`
 - [ ] Deploy v2 checked on the live URL
 - [ ] Git checkpoint
 

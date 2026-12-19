@@ -1,12 +1,17 @@
 import { X } from 'lucide-react';
+import { useState } from 'react';
 import { AskTab } from './components/AskTab';
 import { JugnuFigure } from './components/JugnuMascot';
+import { KeyDialog } from './components/KeyDialog';
 import { PlanTab } from './components/PlanTab';
 import { ReflectionTab } from './components/ReflectionTab';
 import { StoryTab } from './components/StoryTab';
 import { Button } from './components/ui';
 import { YearTab } from './components/YearTab';
 import { useWorkspace, type TabId, type TaskName, type Workspace } from './hooks/useWorkspace';
+
+/** The key button only appears at /?connect, so visitors never see it. */
+const OWNER_MODE = new URLSearchParams(window.location.search).has('connect');
 
 const TABS: { id: TabId; label: string; short: string }[] = [
   { id: 'year', label: 'Your Year', short: 'Year' },
@@ -68,7 +73,8 @@ function CurrentTab({ workspace }: { workspace: Workspace }) {
 
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, reflection, actions } = workspace;
+  const { tab, busy, notice, reflection, connection, actions } = workspace;
+  const [isKeyOpen, setIsKeyOpen] = useState(false);
   const showsLive = reflection?.provenance.source !== 'demo';
   const currentTask = busy[0];
 
@@ -84,8 +90,13 @@ export function App() {
         </div>
         <div className="flex items-center gap-3">
           <span className={`border-2 px-3 py-2 text-base font-bold ${showsLive ? 'border-amber text-amber' : 'border-line text-cream'}`}>
-            {showsLive ? 'Live Gemini' : 'Demo mode'}
+            {showsLive ? `Live ${connection.provider}` : 'Demo mode'}
           </span>
+          {OWNER_MODE && (
+            <Button size="small" onClick={() => setIsKeyOpen(true)}>
+              API key
+            </Button>
+          )}
         </div>
       </header>
 
@@ -125,6 +136,21 @@ export function App() {
       <main className="pt-10">
         <CurrentTab workspace={workspace} />
       </main>
+
+      <footer className="no-print mt-16 max-w-3xl text-base text-muted">
+        Live results send your notes to {connection.provider}. Free plans may use them to improve their products, so leave out
+        anything you would not want shared with them. Jugnu itself saves nothing.
+      </footer>
+
+      {isKeyOpen && (
+        <KeyDialog
+          onClose={() => setIsKeyOpen(false)}
+          onConnect={(next) => {
+            actions.connect(next);
+            setIsKeyOpen(false);
+          }}
+        />
+      )}
 
     </div>
   );

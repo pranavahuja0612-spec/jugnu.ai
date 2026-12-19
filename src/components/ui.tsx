@@ -41,15 +41,20 @@ export function TabHeading({ title, lead }: { title: string; lead: string }) {
 
 /** Says where a result came from. Demo results are never passed off as live. */
 export function SourceTag({ provenance, onRetry }: { provenance: Provenance; onRetry?: () => void }) {
-  const { source, cached, reason } = provenance;
-  const label = source === 'demo' ? 'Demo result' : cached ? 'Live Gemini, saved copy' : 'Live Gemini';
+  const { source, cached, reason, provider, model } = provenance;
+  const label = source === 'demo' ? 'Demo result' : `Live ${provider}${cached ? ', saved copy' : ''}`;
   return (
     <p className="no-print flex flex-wrap items-center gap-3 text-base text-muted">
       <span className={`border-2 px-3 py-1 font-bold ${source === 'live' ? 'border-amber text-amber' : 'border-line text-cream'}`}>
         {label}
       </span>
-      {reason && <span>{FALLBACK_MESSAGE[reason]}</span>}
-      {reason && reason !== 'not-connected' && onRetry && (
+      {model && <span>Free model: {model}</span>}
+      {reason && (
+        <span>
+          {provider} {FALLBACK_MESSAGE[reason]}
+        </span>
+      )}
+      {reason && onRetry && (
         <Button size="small" onClick={onRetry}>
           <RotateCw aria-hidden size={18} /> Try live again
         </Button>

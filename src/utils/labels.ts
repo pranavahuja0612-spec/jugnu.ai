@@ -17,13 +17,13 @@ export const KIND_LABEL: Record<InsightKind, { title: string; hint: string }> = 
 
 export const ACTION_LABEL: Record<ActionType, string> = { start: 'Start', stop: 'Stop', protect: 'Protect' };
 
+/** Each message follows the provider's name. */
 export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
-  'not-connected': 'Gemini is not connected.',
-  refused: 'Gemini is not available right now. Try again in a minute.',
-  'no-credit': 'Gemini has no credit left right now.',
-  'rate-limit': 'Gemini is busy right now. Try again in a minute.',
-  offline: 'Gemini could not be reached. Check the connection and try again.',
-  'bad-response': 'Gemini sent back something unreadable. Try again.',
+  refused: 'did not accept the request.',
+  'no-credit': 'says this key has no credit left.',
+  'rate-limit': 'has reached its free limit for now. Try again in a minute.',
+  offline: 'could not be reached. Try again in a minute.',
+  'bad-response': 'sent back something unreadable. Try again.',
 };
 
 export const countLabel = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

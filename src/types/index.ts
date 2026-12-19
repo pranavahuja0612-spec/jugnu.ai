@@ -84,11 +84,16 @@ export interface Story {
   closing: string;
 }
 
-export type FallbackReason = 'not-connected' | 'refused' | 'no-credit' | 'rate-limit' | 'offline' | 'bad-response';
+export type FallbackReason = 'refused' | 'no-credit' | 'rate-limit' | 'offline' | 'bad-response';
+
+export type ProviderName = 'Gemini' | 'Groq' | 'OpenRouter';
 
 /** Where a result came from, so the screen can always say so. */
 export interface Provenance {
   source: 'live' | 'demo';
+  provider: ProviderName;
+  /** The model that answered, or null for a demo result. */
+  model: string | null;
   cached: boolean;
   reason: FallbackReason | null;
 }
