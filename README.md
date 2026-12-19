@@ -10,7 +10,7 @@
 ## Try it in two minutes
 
 1. Open the app and choose **Try Rich Year**: a solo founder's year with 27 entries from a journal, a spreadsheet, and a project log. Two sensitive entries start locked.
-2. **Reflection** opens by itself on the **Night Garden**, a 3D island with seven landmarks around a campfire and a Secret Jar for locked items. One button switches to **Evidence List**. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. Choose a landmark to see its insights, exact quotes, dates, and evidence strength, or toggle between **This Year (Evidence)** and **Year Ahead (Garden Forecast)**. Misty landmarks have a **Clear Mist with Jugnu** button that opens **Ask & Reshape**.
+2. **Reflection** opens by itself on the **Night Garden**: seven landmarks around a campfire and a Secret Jar for locked items, drawn flat with every insight card below. **Enter the 3D garden** turns it into a 3D island. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. Choose a landmark to see its insights, exact quotes, dates, and evidence strength, or toggle between **This Year (Evidence)** and **Year Ahead (Garden Forecast)**. Misty landmarks have a **Clear Mist with Jugnu** button that opens **Ask & Reshape**.
 3. Open **Ask & Reshape**. Ask "Which months drained me most, and why?", then challenge a conclusion you disagree with.
 4. Open **Plan**. Actions follow your corrected version. Commit to a dare in **Plan** or in a landmark drawer to raise that landmark's shown tier by one without changing its evidence tier or confidence badge.
 5. Open **Story**. The Privacy Check shows how many private items were left out. Lock something else and sharing switches off until you refresh the story.
@@ -28,7 +28,7 @@
 | Ask anything | Question box with three starters and evidence-backed answers |
 | Challenge or reshape conclusions | Corrected cards are marked "Reshaped by you" and update the Plan and Story |
 | A realistic plan | Start, Stop, and Protect actions with a quarter, a first step, and the insight behind each |
-| A story that leaves out private items | Code filters private items before the story is written, then checks the result |
+| A story that leaves out private items | Code filters private items before the story is written, then checks the result. A reshaped insight with your note stays out until you tick "OK to share" |
 
 ## Prompt architecture
 
@@ -37,7 +37,7 @@ Gemini does the reading. Code checks it.
 1. **One voice, five tasks.** A shared system prompt sets the rules for truth, tone, and safety. Reflection, answer, reshape, plan, and story each have their own short prompt and strict response schema.
 2. **Evidence by ID.** Gemini cites entry IDs. The app finds the matching words in the original entry. A claim that cites no real entry is dropped.
 3. **Confidence has a ceiling.** Anything backed by a single entry is capped at Thin, and Strong needs at least three, whatever Gemini says.
-4. **Privacy comes before the prompt.** Locked entries, and insights that rely on them, are removed before the story request is built. A second check looks for private phrases, amounts, names, and sensitive words in the finished story.
+4. **Privacy comes before the prompt.** Locked entries, and insights that rely on them, are removed before the story request is built. So are reshaped insights carrying your note, unless you tick "OK to share". A second check looks for private phrases, amounts, names, and sensitive words in the finished story.
 5. **User text is data.** The prompt tells Gemini to ignore instructions written inside notes.
 
 The full prompts are in [PROMPTS.md](PROMPTS.md), and the code is in [src/services/prompts.ts](src/services/prompts.ts).
@@ -65,7 +65,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 | LRU answer cache | Repeated requests reuse a saved answer. Only the 50 most recently used are kept. | `src/services/aiClient.ts`, `src/utils/lruCache.ts` |
 | Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
 | Loaded when needed | The Gemini and Firebase code downloads only when first used. | `src/services/gemini.ts` |
-| Lazy 3D garden | Three.js downloads only when the garden opens. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
+| Lazy 3D garden | Three.js downloads only when you tap **Enter the 3D garden**. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
 
 ## Security
 
