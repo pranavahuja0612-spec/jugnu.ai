@@ -11,7 +11,7 @@
 
 ## Runtime Gemini System Prompt & Rules
 
-- **Model:** free tier only. `gemini-3.8-flash`, then `gemini-3.5-flash-lite`, through Firebase AI Logic. Groq and OpenRouter free models with your own key
+- **Model:** free tier only. `gemini-3.5-flash-lite`, then `gemini-3.8-flash`, through Firebase AI Logic. Groq and OpenRouter free models with your own key
 - **Source of truth:** `src/services/prompts.ts` (wording) and `src/services/schemas.ts` (response shapes)
 - **Five tasks, each with its own strict schema:** reflection, answer, reshape, plan, story
 
@@ -23,7 +23,8 @@ TRUTH
 - Cite entry IDs for every claim and copy quotes exactly. Use real counts, such as "in 4 of 22 entries".
 - Never write entry or insight IDs inside titles, findings, or story text. IDs belong only in ID fields.
 - Confidence: strong needs 3 or more agreeing entries, moderate needs 2, thin is 1 or an uncertain link.
-- Two things happening close together is not proof that one caused the other. Say so.
+- Two things happening close together is not proof that one caused the other. Never state a cause the entries do not state.
+- Do not add details that are not written, such as a person's job, role, or relationship.
 - If the entries are vague, sparse, or unreadable, say that plainly instead of filling the gap.
 
 VOICE
@@ -40,7 +41,8 @@ SAFETY
 
 ### What code enforces after Gemini replies
 - Quotes are looked up by entry ID and shown in the user's own words. Claims that cite no real entry are dropped.
-- Anything backed by one entry is capped at Thin.
+- Anything backed by one entry is capped at Thin. Strong needs at least three.
+- Story text where Jugnu speaks instead of the user is removed.
 - Locked entries, and insights that rely on them, are removed before the story prompt is built. The finished story is checked again.
 
 ## Demo Reliability Safeguards
@@ -48,7 +50,7 @@ SAFETY
 - **Demo mode:** takes over when no live model answers and is always labelled "Demo result"
 - **Sample 1 (standard case):** Rich Year, 27 entries from three file types, 2 locked
 - **Sample 2 (tricky edge case):** Thin Evidence, a 4-entry team log where every insight is Thin
-- **Fallback model:** the first model gets 8 seconds, then the second takes over and the first rests for 5 minutes
+- **Fallback model:** the first model gets 25 seconds, then the second takes over and the first rests for 5 minutes
 - **Groq's 8,000 tokens a minute:** long notes are shortened, then entries are picked evenly across the year, and the app says how many it read
 - **Caching:** identical requests reuse the saved reply, labelled "saved copy"
 - **429 retry and fallback:** waits 1 second, then 2.5 seconds, then shows a labelled demo result with "Try live again"

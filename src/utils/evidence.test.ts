@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InsightDraft } from '../services/schemas';
 import type { Entry } from '../types';
-import { buildInsights, resolveEvidence, resolveQuote } from './evidence';
+import { buildInsights, capAnswerConfidence, capConfidence, resolveEvidence, resolveQuote } from './evidence';
 
 const entry = (id: string, date: string | null, text: string): Entry => ({
   id,
@@ -58,13 +58,30 @@ describe('buildInsights', () => {
     expect(buildInsights([draft(['E1', 'E1'])], ENTRIES)[0]?.confidence).toBe('thin');
   });
 
-  it('keeps the claimed level when two entries support it', () => {
-    expect(buildInsights([draft(['E1', 'E2'])], ENTRIES)[0]?.confidence).toBe('strong');
+  it('lowers a Strong claim to Moderate when two entries support it', () => {
+    expect(buildInsights([draft(['E1', 'E2'])], ENTRIES)[0]?.confidence).toBe('moderate');
   });
 
   it('drops a draft that cites no real entry', () => {
     const insights = buildInsights([draft(['E99']), draft(['E2'])], ENTRIES);
     expect(insights).toHaveLength(1);
     expect(insights[0]?.evidence[0]?.entryId).toBe('E2');
+  });
+});
+
+describe('Strong evidence', () => {
+  const cite = (...ids: string[]) => ids.map((entryId) => ({ entryId, date: null, quote: 'q' }));
+
+  it('needs three entries behind an insight', () => {
+    expect(capConfidence('strong', cite('E1', 'E2'))).toBe('moderate');
+    expect(capConfidence('strong', cite('E1', 'E2', 'E3'))).toBe('strong');
+  });
+
+  it('needs a well-backed answer with no weak points', () => {
+    const solid = { evidence: cite('E1', 'E2', 'E3') };
+    expect(capAnswerConfidence('strong', [solid])).toBe('strong');
+    expect(capAnswerConfidence('strong', [solid, { evidence: cite('E4') }])).toBe('moderate');
+    expect(capAnswerConfidence('strong', [{ evidence: cite('E1', 'E2') }, { evidence: cite('E3', 'E4') }])).toBe('moderate');
+    expect(capAnswerConfidence('strong', [])).toBe('thin');
   });
 });

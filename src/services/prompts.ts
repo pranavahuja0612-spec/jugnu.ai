@@ -7,7 +7,8 @@ TRUTH
 - Cite entry IDs for every claim and copy quotes exactly. Use real counts, such as "in 4 of 22 entries".
 - Never write entry or insight IDs inside titles, findings, or story text. IDs belong only in ID fields.
 - Confidence: strong needs 3 or more agreeing entries, moderate needs 2, thin is 1 or an uncertain link.
-- Two things happening close together is not proof that one caused the other. Say so.
+- Two things happening close together is not proof that one caused the other. Never state a cause the entries do not state.
+- Do not add details that are not written, such as a person's job, role, or relationship.
 - If the entries are vague, sparse, or unreadable, say that plainly instead of filling the gap.
 
 VOICE
@@ -48,6 +49,8 @@ ENTRIES: ${listEntries(entries)}`;
 
 export const answerPrompt = (question: string, entries: Entry[]) => `Answer the question using only the entries.
 - Return 1 to 4 points. Each needs a short label, such as a month or a name, and one or two sentences.
+- Include a point only if its entries directly answer the question in their own words. An entry that is merely sad, or close in time, is not an answer.
+- If something might matter but the entries never link it to the question, leave it out of the headline and points. Put it in "missing", for example: "Your notes don't say whether the move affected this."
 - If the entries cannot answer it, say so in the headline, use thin confidence, and fill "missing".
 QUESTION: ${JSON.stringify(question)}
 ENTRIES: ${listEntries(entries)}`;
@@ -71,10 +74,11 @@ export const planPrompt = (insights: Insight[]) => `Turn these insights into a r
 - Where userNote is set, follow the user's version. For thin insights, suggest a way to find out more.
 INSIGHTS: ${listInsights(insights)}`;
 
-export const storyPrompt = (insights: Insight[], entryCount: number) => `Write a shareable year-in-review story.
-- Write in first person: "I" for one person, "we" for a team.
+export const storyPrompt = (insights: Insight[]) => `Write a shareable year-in-review story.
+- The narrator is the person or team whose year it is, writing about themselves. Use "I" for one person and "we" for a team, in every part including the title, opening, and closing.
+- You are not in this story. Never mention Jugnu, greet or thank the reader, or say "you" or "your".
+- Do not mention entries, notes being counted, or evidence levels, and do not paste quotes into the text. The app adds the quotes.
 - Title under 9 words. Opening and closing are 1 to 2 sentences. One chapter per insight, up to 6, each 1 to 3 sentences.
 - Use only these insights. Do not hint that anything was removed or kept private.
-- Say "perhaps" or "one note suggests" for thin insights.
-ENTRY COUNT: ${entryCount}
+- Say "perhaps" or "it may be" for thin insights.
 INSIGHTS: ${listInsights(insights)}`;

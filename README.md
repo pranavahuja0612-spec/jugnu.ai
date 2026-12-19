@@ -35,7 +35,7 @@ Gemini does the reading. Code checks it.
 
 1. **One voice, five tasks.** A shared system prompt sets the rules for truth, tone, and safety. Reflection, answer, reshape, plan, and story each have their own short prompt and strict response schema.
 2. **Evidence by ID.** Gemini cites entry IDs. The app finds the matching words in the original entry. A claim that cites no real entry is dropped.
-3. **Confidence has a ceiling.** Anything backed by a single entry is capped at Thin, whatever Gemini says.
+3. **Confidence has a ceiling.** Anything backed by a single entry is capped at Thin, and Strong needs at least three, whatever Gemini says.
 4. **Privacy comes before the prompt.** Locked entries, and insights that rely on them, are removed before the story request is built. A second check looks for private phrases, amounts, names, and sensitive words in the finished story.
 5. **User text is data.** The prompt tells Gemini to ignore instructions written inside notes.
 
@@ -47,7 +47,7 @@ Every result says where it came from and which model wrote it. Jugnu only calls 
 
 | Provider | First choice | Fallback |
 |---|---|---|
-| Gemini (built in) | `gemini-3.8-flash` | `gemini-3.5-flash-lite` |
+| Gemini (built in) | `gemini-3.5-flash-lite` | `gemini-3.8-flash` |
 | Groq (own key) | `openai/gpt-oss-120b` | `openai/gpt-oss-20b` |
 | OpenRouter (own key) | `z-ai/glm-5.3:free` | `openrouter/free` |
 

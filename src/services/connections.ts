@@ -2,8 +2,7 @@ import { FIREBASE_CONFIG, FREE_MODELS } from '../config';
 import type { ProviderName } from '../types';
 import type { Generate } from './aiClient';
 
-const FIRST_MODEL_TIMEOUT_MS = 8_000;
-const LAST_MODEL_TIMEOUT_MS = 45_000;
+const TIMEOUT_MS = 25_000;
 
 /** Groq's free plan allows 8,000 tokens a minute, counting the prompt and the reserved answer. */
 const GROQ_ENTRY_TOKENS = 3_400;
@@ -31,15 +30,12 @@ class HttpError extends Error {
   }
 }
 
-const routesFor = (provider: ProviderName, make: (model: string, timeout: number) => Generate): ModelRoute[] =>
-  FREE_MODELS[provider].map((model, index, all) => ({
-    model,
-    generate: make(model, index === all.length - 1 ? LAST_MODEL_TIMEOUT_MS : FIRST_MODEL_TIMEOUT_MS),
-  }));
+const routesFor = (provider: ProviderName, make: (model: string) => Generate): ModelRoute[] =>
+  FREE_MODELS[provider].map((model) => ({ model, generate: make(model) }));
 
 const geminiWithKey =
   (apiKey: string) =>
-  (model: string, timeout: number): Generate =>
+  (model: string): Generate =>
   async ({ system, prompt, schema }) => {
     const { GoogleGenAI } = await import('@google/genai');
     const interaction = await new GoogleGenAI({ apiKey }).interactions.create(
@@ -51,14 +47,14 @@ const geminiWithKey =
         generation_config: { thinking_level: 'low' },
         store: false,
       },
-      { timeout, maxRetries: 0 },
+      { timeout: TIMEOUT_MS, maxRetries: 0 },
     );
     return interaction.output_text ?? '';
   };
 
 /** Gemini through Firebase AI Logic, so the public site never holds a Gemini key. */
 const geminiHosted =
-  (modelName: string, timeout: number): Generate =>
+  (modelName: string): Generate =>
   async ({ system, prompt, schema }) => {
     const [{ getApps, initializeApp }, { getAI, getGenerativeModel, GoogleAIBackend }] = await Promise.all([
       import('firebase/app'),
@@ -72,7 +68,7 @@ const geminiHosted =
         systemInstruction: system,
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema },
       },
-      { timeout },
+      { timeout: TIMEOUT_MS },
     );
     return (await model.generateContent(prompt)).response.text();
   };
@@ -80,12 +76,12 @@ const geminiHosted =
 /** Groq and OpenRouter both speak the OpenAI chat format. */
 const openAiCompatible =
   (url: string, apiKey: string, extras: Record<string, unknown>) =>
-  (model: string, timeout: number): Generate =>
+  (model: string): Generate =>
   async ({ system, prompt, schema }) => {
     const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(timeout),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
         model,
         messages: [

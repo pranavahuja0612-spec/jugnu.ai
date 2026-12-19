@@ -6,7 +6,7 @@ import { connectionFor, type Connection } from '../services/connections';
 import { answerPrompt, planPrompt, reflectionPrompt, reshapePrompt, storyPrompt, SYSTEM_PROMPT } from '../services/prompts';
 import { answerSchema, planSchema, reflectionSchema, reshapeSchema, storySchema } from '../services/schemas';
 import type { Admission, Answer, Entry, Insight, LifeArea, PlanAction, Provenance, Story } from '../types';
-import { buildInsights, capConfidence, resolveEvidence } from '../utils/evidence';
+import { buildInsights, capAnswerConfidence, capConfidence, resolveEvidence } from '../utils/evidence';
 import { hashText } from '../utils/hash';
 import { checkFile, isGibberish, parseContent } from '../utils/parser';
 import { getPrivacyView, scrubStory } from '../utils/privacy';
@@ -118,7 +118,7 @@ export function useWorkspace() {
     await perform(
       'story',
       {
-        prompt: storyPrompt(view.shareableInsights, view.openEntries.length),
+        prompt: storyPrompt(view.shareableInsights),
         schema: storySchema,
         demo: () => demoStory(view.shareableInsights, view.openEntries),
       },
@@ -236,7 +236,7 @@ export function useWorkspace() {
           const points = data.points
             .map((point) => ({ ...point, evidence: resolveEvidence(point.evidence, entries) }))
             .filter((point) => point.evidence.length > 0);
-          const confidence = capConfidence(data.confidence, points.flatMap((point) => point.evidence));
+          const confidence = capAnswerConfidence(data.confidence, points);
           const value: Answer = { ...data, question, points, confidence };
           const older = latest.current.answers.filter((item) => item.value.question !== question);
           update({ answers: [{ value, madeFrom: entriesPrint(entries), provenance }, ...older] });

@@ -55,9 +55,22 @@ export function resolveEvidence(refs: EvidenceRef[], entries: Entry[]): Evidence
   return [...resolved.values()];
 }
 
-/** One entry is never enough for more than Thin, whatever the model claims. */
+const STRONG_ENTRIES = 3;
+const countEntries = (evidence: Evidence[]) => new Set(evidence.map((item) => item.entryId)).size;
+
+/** Whatever the model claims, one entry is only ever Thin, and Strong needs three. */
 export function capConfidence(claimed: Confidence, evidence: Evidence[]): Confidence {
-  return new Set(evidence.map((item) => item.entryId)).size <= 1 ? 'thin' : claimed;
+  const count = countEntries(evidence);
+  if (count <= 1) return 'thin';
+  return claimed === 'strong' && count < STRONG_ENTRIES ? 'moderate' : claimed;
+}
+
+/** An answer is Strong only if one point has three entries behind it and no point rests on a single entry. */
+export function capAnswerConfidence(claimed: Confidence, points: { evidence: Evidence[] }[]): Confidence {
+  const counts = points.map((point) => countEntries(point.evidence));
+  const isSolid = Math.max(0, ...counts) >= STRONG_ENTRIES && Math.min(...counts) > 1;
+  const capped = capConfidence(claimed, points.flatMap((point) => point.evidence));
+  return capped === 'strong' && !isSolid ? 'moderate' : capped;
 }
 
 /** Turns model drafts into insights. A draft that cites no real entry is not shown. */

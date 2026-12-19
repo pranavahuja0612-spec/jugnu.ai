@@ -11,8 +11,8 @@ import { reflectionSchema } from './schemas';
 const PADDING = 'x'.repeat(30);
 const REQUEST = { system: 's', prompt: 'p', schema: {} };
 const FREE_TIER_ALLOWLIST = [
-  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
   'z-ai/glm-5.3:free',

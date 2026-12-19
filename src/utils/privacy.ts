@@ -87,11 +87,11 @@ export function getPrivacyView(entries: Entry[], insights: Insight[]): PrivacyVi
   };
 }
 
-/** Last line of defence: removes any story text that still echoes a private entry. */
+/** Last line of defence: removes text that echoes a private entry, or where Jugnu speaks instead of the user. */
 export function scrubStory(story: Story, view: PrivacyView): Story {
   const { leaks } = view;
   const allowedIds = new Set(view.shareableInsights.map((insight) => insight.id));
-  const safe = (text: string, replacement: string) => (leaks(text) ? replacement : text);
+  const safe = (text: string, replacement: string) => (leaks(text) || /\bJugnu\b/i.test(text) ? replacement : text);
   return {
     title: safe(story.title, 'A Year in Honest Light'),
     opening: safe(story.opening, ''),
