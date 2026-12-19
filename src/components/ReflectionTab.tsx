@@ -1,9 +1,10 @@
 import { Lock, LockOpen, MessageSquareWarning } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Workspace } from '../hooks/useWorkspace';
-import { INSIGHT_KINDS, type Insight } from '../types';
+import { INSIGHT_KINDS, type Insight, type LifeArea } from '../types';
 import { AREA_LABEL, KIND_LABEL, countLabel } from '../utils/labels';
 import { JugnuMascot } from './JugnuMascot';
+import { NightGarden } from './NightGarden';
 import { Button, ConfidenceBadge, EvidenceList, SourceTag, TabHeading } from './ui';
 
 interface InsightCardProps {
@@ -59,8 +60,13 @@ function InsightCard({ insight, isShareable, privateIds, onLock, onChallenge }: 
 
 export function ReflectionTab({ workspace }: { workspace: Workspace }) {
   const { reflection, insights, entries, privacy, reflectionStale, actions } = workspace;
+  const [selectedArea, setSelectedArea] = useState<LifeArea | null>(null);
   const privateIds = useMemo(() => new Set(entries.filter((entry) => entry.isPrivate).map((entry) => entry.id)), [entries]);
   const shareableIds = useMemo(() => new Set(privacy.shareableInsights.map((insight) => insight.id)), [privacy]);
+  const visibleInsights = useMemo(
+    () => (selectedArea ? insights.filter((insight) => insight.lifeArea === selectedArea) : insights),
+    [insights, selectedArea],
+  );
   if (!reflection) return null;
 
   return (
@@ -79,6 +85,8 @@ export function ReflectionTab({ workspace }: { workspace: Workspace }) {
         </div>
       )}
 
+      <NightGarden entries={entries} insights={insights} selected={selectedArea} onSelect={setSelectedArea} />
+
       <section aria-labelledby="admission-title" className="border-2 border-cream bg-cream p-6 text-night sm:p-8">
         <h3 id="admission-title" className="font-display text-3xl font-extrabold sm:text-4xl">
           Plain admission: where evidence is thin
@@ -94,13 +102,18 @@ export function ReflectionTab({ workspace }: { workspace: Workspace }) {
         </ul>
       </section>
 
-      {insights.length === 0 && (
+      {selectedArea && visibleInsights.length === 0 && (
+        <p className="border-2 border-line p-6 text-xl">
+          No insight is mainly about {AREA_LABEL[selectedArea].toLowerCase()}. Anything you wrote about it is listed in the garden above.
+        </p>
+      )}
+      {!selectedArea && insights.length === 0 && (
         <p className="border-2 border-line p-6 text-xl">
           There isn’t enough here for an honest insight yet. Add a few more notes and reflect again.
         </p>
       )}
       {INSIGHT_KINDS.map((kind) => {
-        const group = insights.filter((insight) => insight.kind === kind);
+        const group = visibleInsights.filter((insight) => insight.kind === kind);
         if (group.length === 0) return null;
         return (
           <section key={kind} aria-labelledby={`${kind}-title`}>

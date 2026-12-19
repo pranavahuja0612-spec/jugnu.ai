@@ -1,4 +1,4 @@
-import type { LifeArea } from '../types';
+import { LIFE_AREAS, type LifeArea } from '../types';
 
 /** Words that are often private. Used to suggest a lock and to catch leaks. */
 export const SENSITIVE_TERMS =
@@ -8,25 +8,22 @@ const AREA_TERMS: Record<LifeArea, RegExp> = {
   work: /\b(hours worked|work\w*|ship\w*|launch\w*|project\w*|clients?|releases?|testing|sprint\w*|meetings?|products?|customers?|features?|bugs?|deadline\w*|demo|kickoff|agency|shops?|laptop)\b/gi,
   people: /\b(friends?|family|papa|mummy|mom|mum|dad|mother|father|brother|sister|wife|husband|partner|cousin|team\w*|introduc\w*|together)\b/gi,
   rest: /\b(sleep\w*|slept|rest\w*|days off|walk\w*|holiday\w*|vacation|burnout|doctor|exhaust\w*|tired|weekend)\b/gi,
-  money: /(₹|\$|\b(income|expens\w*|revenue|salary|rent|inr|paid|invoice\w*|budget\w*|retainer|savings?)\b)/gi,
+  money: /(₹|\$|\b(income|expens\w*|revenue|salary|rent|paid|invoice\w*|budget\w*|retainer|savings?)\b)/gi,
   joy: /\b(laugh\w*|cook\w*|music|badminton|games?|movies?|fun|party|trips?|celebrat\w*|danc\w*)\b/gi,
   growth: /\b(learn\w*|courses?|goals?|books?|reading|want|started|quit|habits?|skills?|first|finally)\b/gi,
 };
 
-const AREA_ORDER: LifeArea[] = ['money', 'rest', 'people', 'joy', 'work', 'growth'];
-
-/** Picks the area with the most keyword hits. Ties go to the more personal area. */
+/** Picks the area with the most keyword hits. On a tie, the one mentioned first wins. */
 export function classifyLifeArea(text: string): LifeArea {
-  let best: LifeArea = 'growth';
-  let bestScore = 0;
-  for (const area of AREA_ORDER) {
-    const score = text.match(AREA_TERMS[area])?.length ?? 0;
-    if (score > bestScore) {
-      best = area;
-      bestScore = score;
+  let best = { area: 'growth' as LifeArea, hits: 0, firstAt: Infinity };
+  for (const area of LIFE_AREAS) {
+    const matches = [...text.matchAll(AREA_TERMS[area])];
+    const firstAt = matches[0]?.index ?? Infinity;
+    if (matches.length > best.hits || (matches.length === best.hits && firstAt < best.firstAt)) {
+      best = { area, hits: matches.length, firstAt };
     }
   }
-  return best;
+  return best.area;
 }
 
 export function looksSensitive(text: string): boolean {

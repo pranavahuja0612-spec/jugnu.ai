@@ -45,9 +45,9 @@
 - [x] Hosted Gemini through Firebase AI Logic, with no key in the site
 - [x] Free-tier models only, with Groq and OpenRouter key detection at `/?connect`
 
-## Main Round Expansion (queued, do not build yet)
-- [ ] Night Garden map: 6 areas (people, work, rest, money, joy, growth) lit by how much evidence each has. Entries and insights already carry a `lifeArea` tag for this.
-- [ ] Tap an area to filter its entries and insights
+## Main Round Expansion
+- [x] Night Garden map: 6 areas (people, work, rest, money, joy, growth) lit by how much evidence each has. Entries and insights already carry a `lifeArea` tag for this.
+- [x] Tap an area to filter its entries and insights
 
 ## Main Round Upgrades (from the 92.25 warm-up score)
 - [x] Efficiency: Web Worker file reading to 15 MB, paged entry list, LRU cache, token budget
@@ -55,7 +55,9 @@
 - [x] Free-tier models with Groq and OpenRouter keys
 - [x] Offline TF-IDF search
 - [x] Workflow tests, keyboard tabs, skip link
-- [ ] USER: create a reCAPTCHA v3 site key and turn on App Check enforcement
+- [x] reCAPTCHA v3 site key created and built into the site
+- [ ] USER: register the key in Firebase App Check with the secret key
+- [ ] Turn on App Check enforcement once live requests are verified
 
 # Main Round Phases
 

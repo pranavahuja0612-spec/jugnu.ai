@@ -10,7 +10,7 @@
 ## Try it in two minutes
 
 1. Open the app and choose **Try Rich Year**: a solo founder's year with 27 entries from a journal, a spreadsheet, and a project log. Two sensitive entries start locked.
-2. Open **Reflection**. Every card shows exact quotes, dates, and how strong the evidence is.
+2. Open **Reflection**. The **Night Garden** shows how much you wrote about each part of life. Choose a plant to see its insights and entries. Every card shows exact quotes, dates, and how strong the evidence is.
 3. Open **Ask & Reshape**. Ask "Which months drained me most, and why?", then challenge a conclusion you disagree with.
 4. Open **Plan**. Actions follow your corrected version.
 5. Open **Story**. The Privacy Check shows how many private items were left out. Lock something else and sharing switches off until you refresh the story.
@@ -23,6 +23,7 @@
 | Make sense of whatever the user brings | Reads `.csv`, `.txt`, `.md`, `.ics`, `.json`, and pasted notes |
 | Patterns, turning points, blind spots | Three groups of structured cards |
 | Every insight tied to specific evidence | The app looks up each quote by entry ID and shows the user's own words |
+| Blind spots you can see | The Night Garden lights six parts of life by how much was written, never by how well they went |
 | Plain admission when evidence is thin | A "Plain admission" panel, plus Strong, Moderate, and Thin badges |
 | Ask anything | Question box with three starters and evidence-backed answers |
 | Challenge or reshape conclusions | Corrected cards are marked "Reshaped by you" and update the Plan and Story |

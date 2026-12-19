@@ -229,3 +229,45 @@ describe('Accessibility', () => {
     }
   });
 });
+
+describe('Night garden', () => {
+  it('shows all six plants, filters insights and entries for Work, and restores the full reflection', async () => {
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    await openStep(user, 'Step 2: Reflection');
+
+    const totalCards = screen.getAllByRole('article').length;
+    expect(totalCards).toBe(8);
+
+    const garden = screen.getByRole('region', { name: 'Your night garden' });
+    const plantGroup = within(garden).getByRole('group', { name: 'Life areas in your night garden' });
+    const plants = within(plantGroup).getAllByRole('button');
+    expect(plants).toHaveLength(6);
+    plants.forEach((plant) => expect(plant).toHaveAccessibleName());
+    for (const area of ['People', 'Work', 'Rest', 'Money', 'Joy', 'Growth']) {
+      expect(within(plantGroup).getByRole('button', { name: new RegExp(`^${area}:`) })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    }
+
+    const workPlant = within(plantGroup).getByRole('button', { name: /^Work:/ });
+    await user.click(workPlant);
+    expect(workPlant).toHaveAttribute('aria-pressed', 'true');
+
+    const workCards = screen.getAllByRole('article');
+    expect(workCards).toHaveLength(2);
+    workCards.forEach((card) => expect(card).toHaveTextContent('Life area: Work'));
+    expect(screen.getByText(/8 insights from 27 entries/)).toBeVisible();
+
+    expect(within(garden).getByRole('heading', { level: 4, name: 'Work: 17 entries' })).toBeVisible();
+    const workList = within(garden).getByRole('list');
+    expect(within(workList).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(garden).getByText('And 11 more in Your Year.')).toBeVisible();
+
+    await user.click(button('Show the whole garden'));
+    expect(workPlant).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getAllByRole('article')).toHaveLength(totalCards);
+    expect(within(garden).queryByRole('list')).not.toBeInTheDocument();
+  });
+});
