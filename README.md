@@ -9,12 +9,12 @@
 
 ## Try it in two minutes
 
-1. Open the app and choose **Try Rich Year**: a solo founder's year with 27 entries from a journal, a spreadsheet, and a project log. Two sensitive entries start locked.
+1. Open the app. A misty garden and a three-step guide greet you. Choose **Try Rich Year**: a solo founder's year with 27 entries from a journal, a spreadsheet, and a project log. Two sensitive entries start locked.
 2. **Reflection** opens by itself on the **Night Garden**, a 3D island with seven landmarks around a campfire and a Secret Jar for locked items. One button switches to **Evidence List**. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. Choose a landmark to see its insights, exact quotes, dates, and evidence strength, or toggle between **This Year (Evidence)** and **Year Ahead (Garden Forecast)**. Misty landmarks have a **Clear Mist with Jugnu** button that opens **Ask & Reshape**.
 3. Open **Ask & Reshape**. Ask "Which months drained me most, and why?", then challenge a conclusion you disagree with.
 4. Open **Plan**. Actions follow your corrected version. Commit to a dare in **Plan** or in a landmark drawer to raise that landmark's shown tier by one without changing its evidence tier or confidence badge.
 5. Open **Story**. The Privacy Check shows how many private items were left out. Lock something else and sharing switches off until you refresh the story.
-6. Go back and choose **Try Thin Evidence**: four short team notes. Jugnu says what it can't conclude.
+6. Choose **Guide** at the top, then **Try Thin Evidence**: four short team notes. Jugnu says what it can't conclude.
 
 ## How it meets the challenge
 
@@ -89,7 +89,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 
 ## What to know about privacy
 
-- Nothing is saved. Refreshing the page clears your notes.
+- Your notes, results, and key are never saved. Refreshing the page clears them. The only thing kept in your browser is whether you hid the guide.
 - In live mode, your notes go to the provider shown on screen, which is Google Gemini by default. Free plans may use them to improve their products. Locked entries are included for your private reflection, but not for the Story.
 - The final check catches exact wording, amounts, names, and common sensitive words. It can miss a loose paraphrase, so read your story before sharing it.
 

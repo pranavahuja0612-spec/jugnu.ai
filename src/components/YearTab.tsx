@@ -1,29 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import { Upload } from 'lucide-react';
+import type { GuideControl } from '../hooks/useGuide';
 import type { Workspace } from '../hooks/useWorkspace';
 import { countLabel, SAMPLE_NAMES } from '../utils/labels';
 import { ACCEPTED_EXTENSIONS } from '../utils/parser';
 import { EntryList } from './EntryList';
+import { Guide } from './Guide';
+import { MistyGarden } from './MistyGarden';
 import { Button, TabHeading } from './ui';
 
-const SAMPLES = [
-  {
-    id: 'rich',
-    label: 'Try Rich Year',
-    description: "A solo founder's messy year, with two sensitive entries already locked.",
-  },
-  {
-    id: 'thin',
-    label: 'Try Thin Evidence',
-    description: "A four-entry team log, to see Jugnu admit what it can't know.",
-  },
-] as const;
-
-export function YearTab({ workspace }: { workspace: Workspace }) {
+export function YearTab({ workspace, guide }: { workspace: Workspace; guide: GuideControl }) {
   const { entries, sample, actions } = workspace;
   const [notes, setNotes] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const notesBox = useRef<HTMLTextAreaElement>(null);
+  const isEmpty = entries.length === 0;
   const loaded = useMemo(() => {
     // Still the sample only if nothing has been added to it.
     const name = sample?.size === entries.length ? SAMPLE_NAMES[sample.id] : 'Your notes';
@@ -69,18 +61,18 @@ export function YearTab({ workspace }: { workspace: Workspace }) {
         </section>
       )}
 
-      <section aria-label="Sample years" className="grid gap-8 md:grid-cols-2">
-        {SAMPLES.map(({ id, label, description }) => (
-          <div key={id} className="flex flex-col items-start gap-3">
-            <Button variant="secondary" aria-describedby={`sample-${id}`} onClick={() => void actions.openSample(id)}>
-              {label}
-            </Button>
-            <p id={`sample-${id}`} className="text-lg leading-relaxed text-muted">
-              {description}
-            </p>
-          </div>
-        ))}
-      </section>
+      {(isEmpty || guide.isOpen) && (
+        <div className={`grid items-start gap-8 ${isEmpty && guide.isOpen ? 'lg:grid-cols-[3fr_2fr]' : ''}`}>
+          {isEmpty && <MistyGarden />}
+          {guide.isOpen && (
+            <Guide
+              onSample={(id) => void actions.openSample(id)}
+              onOwnNotes={() => notesBox.current?.focus()}
+              onHide={guide.hide}
+            />
+          )}
+        </div>
+      )}
 
       <section aria-label="Add your own notes" className="grid gap-8 lg:grid-cols-2">
         <form onSubmit={submitNotes} className="flex flex-col items-start gap-4">
@@ -89,6 +81,7 @@ export function YearTab({ workspace }: { workspace: Workspace }) {
           </label>
           <textarea
             id="year-notes"
+            ref={notesBox}
             rows={8}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}

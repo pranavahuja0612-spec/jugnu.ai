@@ -1,4 +1,4 @@
-import { KeyRound, Lock, Trash2, X } from 'lucide-react';
+import { CircleQuestionMark, KeyRound, Lock, Trash2, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { JugnuFigure } from './components/JugnuMascot';
@@ -10,6 +10,7 @@ import { TwilightBackdrop } from './components/TwilightBackdrop';
 import { Button, HasMovedContext } from './components/ui';
 import { YearTab } from './components/YearTab';
 import { useGardenChimes } from './hooks/useGardenChimes';
+import { GUIDE_BUTTON_ID, useGuide, type GuideControl } from './hooks/useGuide';
 import { useWorkspace, type TaskName, type Workspace } from './hooks/useWorkspace';
 import { createAmbientAudio } from './services/ambientAudio';
 
@@ -44,9 +45,9 @@ function EmptyYear({ workspace }: { workspace: Workspace }) {
   );
 }
 
-function CurrentTab({ workspace }: { workspace: Workspace }) {
+function CurrentTab({ workspace, guide }: { workspace: Workspace; guide: GuideControl }) {
   const { tab, entries, reflection, plan, story, busy } = workspace;
-  if (tab === 'year') return <YearTab workspace={workspace} />;
+  if (tab === 'year') return <YearTab workspace={workspace} guide={guide} />;
   if (entries.length === 0) return <EmptyYear workspace={workspace} />;
   if (!reflection && busy.length === 0) {
     return (
@@ -95,6 +96,8 @@ export function App() {
   const workspace = useWorkspace();
   const { tab, busy, notice, entries, insights, reflection, garden, lastSource, connection, wipes, actions } = workspace;
   const [isKeyOpen, setIsKeyOpen] = useState(false);
+  const guide = useGuide({ size: entries.length, sample: workspace.sample });
+  const isGuideShown = tab === 'year' && guide.isOpen;
   const [audio] = useState(createAmbientAudio);
   useGardenChimes(garden, audio);
   const jarCount = [...entries, ...insights].filter((item) => item.isPrivate).length;
@@ -131,6 +134,21 @@ export function App() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            id={GUIDE_BUTTON_ID}
+            size="small"
+            aria-expanded={isGuideShown}
+            onClick={() => {
+              if (isGuideShown) {
+                guide.hide();
+                return;
+              }
+              if (tab !== 'year') void actions.openTab('year');
+              guide.open();
+            }}
+          >
+            <CircleQuestionMark aria-hidden size={18} /> Guide
+          </Button>
           <SoundscapeControl audio={audio} onProblem={(message) => actions.notify(message, true)} />
           <p className="inline-flex min-h-11 items-center gap-2 border-2 border-private bg-surface px-3 text-base font-bold text-private">
             <Lock aria-hidden size={18} /> Secret Jar: {jarCount}
@@ -174,7 +192,7 @@ export function App() {
             {/* A step that cannot download says so, and the header and other steps stay usable. */}
             <ErrorBoundary key={`${tab}-${wipes}`}>
               <Suspense fallback={<p className="text-xl text-muted">Opening this step…</p>}>
-                <CurrentTab workspace={workspace} />
+                <CurrentTab workspace={workspace} guide={guide} />
               </Suspense>
             </ErrorBoundary>
           </HasMovedContext>
@@ -184,9 +202,15 @@ export function App() {
       <footer className="no-print mt-16 max-w-3xl space-y-4 text-base text-muted">
         <p>
           Live results send your notes to {connection.provider}. Free plans may use them to improve their products, so leave out
-          anything you would not want shared with them. Jugnu itself saves nothing.
+          anything you would not want shared with them. Jugnu itself never saves them.
         </p>
-        <Button size="small" onClick={actions.wipeAll}>
+        <Button
+          size="small"
+          onClick={() => {
+            guide.forget();
+            actions.wipeAll();
+          }}
+        >
           <Trash2 aria-hidden size={18} /> Clear key and wipe data
         </Button>
       </footer>

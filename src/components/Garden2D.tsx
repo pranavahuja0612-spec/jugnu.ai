@@ -128,6 +128,10 @@ const DRAW: Record<LifeArea, (look: ZoneLook) => ReactNode> = {
   ),
 };
 
+/** One landmark on its own, with nothing known about it yet. */
+export const Landmark = ({ area, tier }: Pick<ZoneLook, 'area' | 'tier'>) =>
+  DRAW[area]({ area, tier, moodLabel: '', isFoggy: true, isStrained: false, hasHiddenPath: false, fireflyCount: 0, keepsakeCount: 0 });
+
 interface Garden2DProps {
   looks: ZoneLook[];
   jarCount: number;

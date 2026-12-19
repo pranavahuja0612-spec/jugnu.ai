@@ -81,6 +81,11 @@
 - [x] Prototype keys ignored in uploaded JSON, Strict-Transport-Security, "Clear key and wipe data"
 - [x] Submission 2 deployed and checked on the live site
 
+## Landing screen (tagged `submission-2` before it began, requested by the user)
+- [x] Misty SVG garden and "How Jugnu works" guide, without Three.js
+- [x] Hide, Escape, and reopen, with only that choice remembered
+- [ ] Deployed and checked on the live site
+
 # Main Round Phases
 
 ## Phase 1 (0:00-0:20): Decode and lock scope

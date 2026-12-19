@@ -20,9 +20,11 @@ vi.mock('../services/connections', () => ({
   }),
 }));
 
-it('leaves the 3D code out of the first page load, then opens Reflection on the 3D garden', async () => {
+it('shows the landing garden and guide without loading the 3D code, then opens Reflection on the 3D garden', async () => {
   const user = userEvent.setup();
   render(<App />);
+  expect(screen.getByTestId('misty-garden')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'How Jugnu works' })).toBeVisible();
   expect(load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Try Rich Year' }));
   expect(await screen.findByTestId('garden-3d')).toBeInTheDocument();

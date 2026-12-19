@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,7 @@ beforeEach(() => {
   model.generate = refuse;
   consoleError.mockClear();
   rejected.mockClear();
+  localStorage.clear();
   process.on('unhandledRejection', rejected);
 });
 afterEach(() => {
@@ -169,7 +170,14 @@ describe('Cancelling requests', () => {
   };
 
   it.each<[string, (user: UserEvent) => Promise<void>, boolean[]]>([
-    ['switching sample', (user) => user.click(button('Try Thin Evidence')), [true, false]],
+    [
+      'switching sample',
+      async (user) => {
+        await user.click(button('Guide'));
+        await user.click(button('Try Thin Evidence'));
+      },
+      [true, false],
+    ],
     ['clearing', (user) => user.click(button('Clear all')), [true]],
     ['locking an entry', (user) => user.click(screen.getAllByRole('button', { name: /^Mark private/ })[0]!), [true]],
     [
@@ -421,6 +429,78 @@ describe('Asking a question', () => {
     expect(within(answer).getByText('Sleeping five hours. Snapped at Papa over nothing.')).toBeVisible();
     expect(answer).toHaveTextContent('entry E3');
     expect(within(answer).getByText('Demo result')).toBeVisible();
+  });
+});
+
+describe('Landing guide', () => {
+  const guide = () => screen.queryByRole('region', { name: 'How Jugnu works' });
+
+  it('has one set of buttons, and "Add my own notes" moves focus to the notes box', async () => {
+    const user = startApp();
+    expect(guide()).toBeVisible();
+    expect(within(guide()!).getAllByRole('listitem')).toHaveLength(3);
+    for (const name of ['Try Rich Year', 'Try Thin Evidence', 'Add my own notes']) {
+      expect(screen.getAllByRole('button', { name })).toHaveLength(1);
+    }
+    await user.click(button('Add my own notes'));
+    expect(screen.getByRole('textbox', { name: 'Paste your notes' })).toHaveFocus();
+  });
+
+  it.each(['Try Rich Year', 'Try Thin Evidence'])('%s loads the sample, and the landing gives way to the notes', async (name) => {
+    model.generate = () => new Promise(() => undefined);
+    const user = startApp();
+    await user.click(button(name));
+    expect(await screen.findByRole('region', { name: 'Loaded now' })).toBeVisible();
+    expect(guide()).not.toBeInTheDocument();
+    expect(screen.queryByTestId('misty-garden')).not.toBeInTheDocument();
+  });
+
+  it('hides on Escape, remembers only that, and reopens from the header', async () => {
+    const user = startApp();
+    expect(button('Guide')).toHaveAttribute('aria-expanded', 'true');
+    button('Try Rich Year').focus();
+    await user.keyboard('{Escape}');
+    expect(guide()).not.toBeInTheDocument();
+    expect(screen.getByTestId('misty-garden')).toBeInTheDocument();
+    expect(button('Guide')).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(button('Guide')).toHaveFocus());
+    expect({ ...localStorage }).toEqual({ 'jugnu-guide': 'hidden' });
+
+    cleanup();
+    startApp();
+    expect(guide()).not.toBeInTheDocument();
+    await user.click(button('Guide'));
+    expect(guide()).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'How Jugnu works' })).toHaveFocus());
+    expect(localStorage).toHaveLength(0);
+
+    await user.click(button('Hide guide'));
+    expect(guide()).not.toBeInTheDocument();
+  });
+
+  it('reopens over loaded notes, from any step', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await user.click(button('Guide'));
+    expect(step('Step 1: Your Year')).toHaveAttribute('aria-selected', 'true');
+    expect(guide()).toBeVisible();
+    await openSample(user, 'Try Thin Evidence');
+    await openStep(user, 'Step 1: Your Year');
+    expect(guide()).not.toBeInTheDocument();
+  });
+
+  it('still works when the browser blocks storage', async () => {
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const user = startApp();
+    await user.click(button('Hide guide'));
+    expect(guide()).not.toBeInTheDocument();
+    blocked.mockRestore();
+    full.mockRestore();
   });
 });
 

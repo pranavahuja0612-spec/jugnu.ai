@@ -79,6 +79,14 @@
       opacity: 0.25;
     }
   }
+  .mist {
+    animation: mist 16s ease-in-out infinite;
+  }
+  @keyframes mist {
+    50% {
+      transform: translateX(26px);
+    }
+  }
   .jugnu-glow {
     animation: glow 2.8s ease-in-out infinite;
   }
