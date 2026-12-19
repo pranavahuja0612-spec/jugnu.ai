@@ -99,7 +99,7 @@ function ReshapeForm({ workspace }: { workspace: Workspace }) {
         />
       </label>
       <p className="text-base text-muted">
-        Your note updates the Plan. It stays out of the Story unless you tick “OK to share” on its card.
+        Your note updates the Plan and can appear in the Story. To keep it to yourself, mark the card private.
       </p>
       <Button type="submit" variant="primary" disabled={isBusy || !note.trim()}>
         {isBusy ? 'Reshaping…' : 'Reshape this conclusion'}
@@ -155,11 +155,11 @@ function MistHelp({ area, workspace }: { area: LifeArea; workspace: Workspace })
 }
 
 export function AskTab({ workspace }: { workspace: Workspace }) {
-  const { answers, entries, mistArea, actions } = workspace;
+  const { answers, entries, busy, mistArea, actions } = workspace;
   const [question, setQuestion] = useState(mistArea ? `What do my notes say about ${AREA_LABEL[mistArea].toLowerCase()}?` : '');
   const privateIds = useMemo(() => new Set(entries.filter((entry) => entry.isPrivate).map((entry) => entry.id)), [entries]);
+  const isBusy = busy.includes('answer');
 
-  // Stays available while an answer is on its way: a new question cancels the old one.
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void actions.ask(question);
@@ -183,8 +183,8 @@ export function AskTab({ workspace }: { workspace: Workspace }) {
               onChange={(event) => setQuestion(event.target.value)}
               placeholder="What happened in July?"
             />
-            <Button type="submit" variant="primary">
-              Ask
+            <Button type="submit" variant="primary" disabled={isBusy}>
+              {isBusy ? 'Reading…' : 'Ask'}
             </Button>
           </form>
           <div className="flex flex-wrap gap-3">
@@ -192,6 +192,7 @@ export function AskTab({ workspace }: { workspace: Workspace }) {
               <Button
                 key={starter}
                 size="small"
+                disabled={isBusy}
                 onClick={() => {
                   setQuestion(starter);
                   void actions.ask(starter);

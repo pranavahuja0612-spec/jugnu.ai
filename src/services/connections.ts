@@ -37,11 +37,11 @@ class HttpError extends Error {
 const openAiCompatible =
   (url: string, apiKey: string, extras: Record<string, unknown>) =>
   (model: string): Generate =>
-  async ({ system, prompt, schema, signal }) => {
+  async ({ system, prompt, schema }) => {
     const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
         model,
         messages: [

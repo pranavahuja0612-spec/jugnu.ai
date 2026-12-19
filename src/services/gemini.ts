@@ -61,19 +61,17 @@ export function prepareHosted() {
 /** Gemini through Firebase AI Logic, so the public site never holds a Gemini key. */
 export const geminiHosted =
   (model: string): Generate =>
-  async ({ system, prompt, schema, signal }) => {
+  async ({ system, prompt, schema }) => {
     const createModel = await prepareHosted();
-    signal.throwIfAborted();
-    return (await createModel(model, system, schema).generateContent(prompt, { signal })).response.text();
+    return (await createModel(model, system, schema).generateContent(prompt)).response.text();
   };
 
 /** Gemini with the user's own key, held in memory. Google is asked not to store the request. */
 export const geminiWithKey =
   (apiKey: string) =>
   (model: string): Generate =>
-  async ({ system, prompt, schema, signal }) => {
+  async ({ system, prompt, schema }) => {
     const { GoogleGenAI } = await import('@google/genai');
-    signal.throwIfAborted();
     const interaction = await new GoogleGenAI({ apiKey }).interactions.create(
       {
         model,
@@ -83,8 +81,7 @@ export const geminiWithKey =
         generation_config: { thinking_level: 'low' },
         store: false,
       },
-      // A signal of our own replaces the SDK's timeout, so it carries the time limit too.
-      { signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]), maxRetries: 0 },
+      { timeout: TIMEOUT_MS, maxRetries: 0 },
     );
     return interaction.output_text ?? '';
   };

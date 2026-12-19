@@ -1,10 +1,12 @@
-import { KeyRound, Lock, Trash2, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { KeyRound, Lock, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AskTab } from './components/AskTab';
 import { JugnuFigure } from './components/JugnuMascot';
 import { KeyDialog } from './components/KeyDialog';
+import { PlanTab } from './components/PlanTab';
 import { ReflectionTab } from './components/ReflectionTab';
 import { STEP_PANEL_ID, StepTabs, stepTabId } from './components/StepTabs';
+import { StoryTab } from './components/StoryTab';
 import { SoundscapeControl } from './components/SoundscapeControl';
 import { TwilightBackdrop } from './components/TwilightBackdrop';
 import { Button, HasMovedContext } from './components/ui';
@@ -12,11 +14,6 @@ import { YearTab } from './components/YearTab';
 import { useGardenChimes } from './hooks/useGardenChimes';
 import { useWorkspace, type TaskName, type Workspace } from './hooks/useWorkspace';
 import { createAmbientAudio } from './services/ambientAudio';
-
-/** These steps are downloaded when first opened. */
-const AskTab = lazy(() => import('./components/AskTab').then((module) => ({ default: module.AskTab })));
-const PlanTab = lazy(() => import('./components/PlanTab').then((module) => ({ default: module.PlanTab })));
-const StoryTab = lazy(() => import('./components/StoryTab').then((module) => ({ default: module.StoryTab })));
 
 const BUSY_TEXT: Record<TaskName, string> = {
   reflection: 'Jugnu is reading your year…',
@@ -93,7 +90,7 @@ function NoticeText({ text, onDismiss }: { text: string; onDismiss: () => void }
 
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, entries, insights, reflection, garden, lastSource, connection, wipes, actions } = workspace;
+  const { tab, busy, notice, entries, insights, reflection, garden, lastSource, connection, actions } = workspace;
   const [isKeyOpen, setIsKeyOpen] = useState(false);
   const [audio] = useState(createAmbientAudio);
   useGardenChimes(garden, audio);
@@ -171,24 +168,14 @@ export function App() {
       <main id="main-content" tabIndex={-1} className="pt-10 outline-none">
         <div role="tabpanel" id={STEP_PANEL_ID} aria-labelledby={stepTabId(tab)}>
           <HasMovedContext value={hasMoved}>
-            {/* A step that cannot download says so, and the header and other steps stay usable. */}
-            <ErrorBoundary key={`${tab}-${wipes}`}>
-              <Suspense fallback={<p className="text-xl text-muted">Opening this step…</p>}>
-                <CurrentTab workspace={workspace} />
-              </Suspense>
-            </ErrorBoundary>
+            <CurrentTab workspace={workspace} />
           </HasMovedContext>
         </div>
       </main>
 
-      <footer className="no-print mt-16 max-w-3xl space-y-4 text-base text-muted">
-        <p>
-          Live results send your notes to {connection.provider}. Free plans may use them to improve their products, so leave out
-          anything you would not want shared with them. Jugnu itself saves nothing.
-        </p>
-        <Button size="small" onClick={actions.wipeAll}>
-          <Trash2 aria-hidden size={18} /> Clear key and wipe data
-        </Button>
+      <footer className="no-print mt-16 max-w-3xl text-base text-muted">
+        Live results send your notes to {connection.provider}. Free plans may use them to improve their products, so leave out
+        anything you would not want shared with them. Jugnu itself saves nothing.
       </footer>
 
       {isKeyOpen && (

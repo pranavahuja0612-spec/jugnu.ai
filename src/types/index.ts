@@ -43,8 +43,6 @@ export interface Insight {
   isPrivate: boolean;
   /** Set when the user challenged this insight. */
   userNote: string | null;
-  /** A reshaped insight stays out of the Story until the user ticks "OK to share". */
-  isNoteShared?: boolean;
 }
 
 export interface Admission {
@@ -156,9 +154,7 @@ export type FallbackReason =
   /** Shown while the live answer is still on its way. */
   | 'waiting'
   /** The live answer arrived after the user had started working with the demo result. */
-  | 'kept'
-  /** The entries changed before the live answer arrived, so it was cancelled. */
-  | 'stopped';
+  | 'kept';
 
 export type ProviderName = 'Gemini' | 'Groq' | 'OpenRouter';
 

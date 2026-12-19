@@ -2,7 +2,6 @@ import type { Workspace } from '../hooks/useWorkspace';
 import type { Insight, Story } from '../types';
 import { formatDate } from '../utils/dates';
 import { countLabel } from '../utils/labels';
-import { holdsNote, scrubStory } from '../utils/privacy';
 import { chapterQuote, downloadText, exportStory, type ExportFormat } from '../utils/storyExport';
 import { JugnuMascot } from './JugnuMascot';
 import { Button, SourceTag, TabHeading } from './ui';
@@ -48,9 +47,6 @@ export function StoryTab({ workspace }: { workspace: Workspace }) {
   const { story, privacy, storyStale, busy, actions } = workspace;
   const { shareableInsights, excludedEntries, excludedInsights, excludedTotal } = privacy;
   const isBusy = busy.includes('story');
-  // Checked again here, so an out-of-date story never shows or exports words that have since become private.
-  const safeStory = story && scrubStory(story.value, privacy);
-  const heldNotes = workspace.insights.filter(holdsNote).length;
   const hasShareable = shareableInsights.length > 0;
   const exportDisabled = storyStale || isBusy;
   const insightReason = excludedInsights === 1 ? 'relies on them or is locked' : 'rely on them or are locked';
@@ -84,14 +80,9 @@ export function StoryTab({ workspace }: { workspace: Workspace }) {
               {countLabel(excludedEntries, 'locked entry', 'locked entries')} and{' '}
               {countLabel(excludedInsights, 'insight')} that {insightReason}.
             </p>
-            {heldNotes > 0 && (
-              <p className="text-lg text-cream">
-                {countLabel(heldNotes, 'reshaped insight')} with your own note stays out until you tick “OK to share” on its card.
-              </p>
-            )}
           </div>
 
-          {hasShareable && story && safeStory && (
+          {hasShareable && story && (
             <div className="space-y-6">
               {storyStale && (
                 <div className="space-y-5 border-2 border-coral bg-raised p-6">
@@ -109,13 +100,13 @@ export function StoryTab({ workspace }: { workspace: Workspace }) {
                 </div>
               )}
               <div className="grid gap-3">
-                <Button variant="secondary" disabled={exportDisabled} onClick={() => void copyStory(safeStory)}>
+                <Button variant="secondary" disabled={exportDisabled} onClick={() => void copyStory(story.value)}>
                   Copy
                 </Button>
-                <Button variant="secondary" disabled={exportDisabled} onClick={() => downloadStory(safeStory, 'txt')}>
+                <Button variant="secondary" disabled={exportDisabled} onClick={() => downloadStory(story.value, 'txt')}>
                   Download .txt
                 </Button>
-                <Button variant="secondary" disabled={exportDisabled} onClick={() => downloadStory(safeStory, 'md')}>
+                <Button variant="secondary" disabled={exportDisabled} onClick={() => downloadStory(story.value, 'md')}>
                   Download .md
                 </Button>
                 <Button variant="secondary" disabled={exportDisabled} onClick={() => window.print()}>
@@ -151,10 +142,10 @@ export function StoryTab({ workspace }: { workspace: Workspace }) {
           </div>
         )}
 
-        {hasShareable && story && safeStory && (
+        {hasShareable && story && (
           <div className="space-y-4">
             {storyStale && <p className="no-print text-2xl font-bold text-coral">Out of date</p>}
-            <StoryCard story={safeStory} shareable={shareableInsights} isStale={storyStale} />
+            <StoryCard story={story.value} shareable={shareableInsights} isStale={storyStale} />
           </div>
         )}
       </div>

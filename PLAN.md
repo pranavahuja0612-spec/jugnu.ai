@@ -71,16 +71,6 @@
 - [x] Deployed to Firebase Hosting
 - [ ] Checked on a real phone
 
-## Hardening pass (tagged `score-97` before it began)
-- [x] Reshaped insights with a note stay out of the Story unless "OK to share" is ticked
-- [x] Three.js loads only on "Enter the 3D garden"
-- [x] Lazy tabs and demo engine, zod/mini
-- [x] AbortSignal through every Generate call
-- [x] Deployed and checked on the live site
-- [x] Requests also cancel on sample switch, clear, entry edits, and a new question
-- [x] Prototype keys ignored in uploaded JSON, Strict-Transport-Security, "Clear key and wipe data"
-- [ ] Submission 2 deployed and checked on the live site
-
 # Main Round Phases
 
 ## Phase 1 (0:00-0:20): Decode and lock scope

@@ -182,12 +182,8 @@ function describeJson(value: unknown): RawEntry {
   return { date, text: parts.join(' · ') };
 }
 
-/** Keys that can tamper with JavaScript objects. They are dropped at every depth of an uploaded file. */
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const dropUnsafeKeys = (key: string, value: unknown) => (UNSAFE_KEYS.has(key) ? undefined : value);
-
 function parseJson(content: string): RawEntry[] {
-  const data: unknown = JSON.parse(content, dropUnsafeKeys);
+  const data: unknown = JSON.parse(content);
   if (Array.isArray(data)) return data.map(describeJson);
   if (typeof data === 'object' && data !== null) {
     const list = Object.values(data).find(Array.isArray);

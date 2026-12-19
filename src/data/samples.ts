@@ -1,11 +1,12 @@
 import type { Entry } from '../types';
-import type { SampleId } from '../utils/labels';
 import { parseContent } from '../utils/parser';
 
 interface SampleFile {
   name: string;
   content: string;
 }
+export type SampleId = 'rich' | 'thin';
+export const SAMPLE_NAMES: Record<SampleId, string> = { rich: 'Rich Year', thin: 'Thin Evidence' };
 
 const RICH_FILES: SampleFile[] = [
   {

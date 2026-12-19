@@ -16,6 +16,5 @@ export function createLruCache<V>(maxItems: number) {
       const oldest = items.keys().next();
       if (items.size > maxItems && !oldest.done) items.delete(oldest.value);
     },
-    clear: () => items.clear(),
   };
 }

@@ -141,7 +141,6 @@ function ZonePanel({ zone, view, workspace }: { zone: GardenZone; view: GardenVi
               privateIds={privateIds}
               onLock={actions.toggleInsight}
               onChallenge={actions.challenge}
-              onShareNote={actions.toggleNoteShare}
               confirm={{ isConfirmed: confirmed.includes(insight.id), onToggle: actions.toggleConfirm }}
             />
           ))}

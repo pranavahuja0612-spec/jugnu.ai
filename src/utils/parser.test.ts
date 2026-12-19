@@ -41,16 +41,6 @@ describe('parseContent', () => {
     ]);
   });
 
-  it.each(['__proto__', 'constructor', 'prototype'])('ignores %s keys in JSON at every depth', (key) => {
-    const planted = `"${key}": {"isPrivate": true, "note": "planted"}`;
-    const json = `{${planted}, "notes": [{${planted}, "date": "2026-06-14", "note": "Missed the goal", "extra": {${planted}, "mood": 2}}]}`;
-    expect(parseContent(json, 'export.json').entries).toMatchObject([
-      { date: '2026-06-14', text: 'Missed the goal · extra: {"mood":2}', isPrivate: false },
-    ]);
-    expect(parseContent(`{"${key}": [{"note": "planted"}]}`, 'export.json').entries).toEqual([]);
-    expect('isPrivate' in {}).toBe(false);
-  });
-
   it('returns a warning for malformed JSON instead of throwing', () => {
     const { entries, warning } = parseContent('{"date": ', 'broken.json');
     expect(entries).toEqual([]);
