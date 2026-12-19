@@ -76,7 +76,7 @@
 - [x] Three.js loads only on "Enter the 3D garden"
 - [x] Lazy tabs and demo engine, zod/mini
 - [x] AbortSignal through every Generate call
-- [ ] Deployed and checked on the live site
+- [x] Deployed and checked on the live site
 
 # Main Round Phases
 
