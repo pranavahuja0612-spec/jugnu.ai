@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { ACTION_TYPES, CONFIDENCE_LEVELS, INSIGHT_KINDS, LIFE_AREAS, QUARTERS } from '../types';
 
+/** Stops Zod generating code at run time, which the site's security policy blocks. */
+z.config({ jitless: true });
+
 /** One schema per task. Each is sent to Gemini and then used to check what comes back. */
 const evidenceRef = z.object({
   entryId: z.string().describe('ID of an existing entry, such as E4'),

@@ -84,7 +84,7 @@ export interface Story {
   closing: string;
 }
 
-export type FallbackReason = 'refused' | 'no-credit' | 'rate-limit' | 'offline' | 'bad-response';
+export type FallbackReason = 'refused' | 'no-credit' | 'rate-limit' | 'too-fast' | 'offline' | 'bad-response';
 
 export type ProviderName = 'Gemini' | 'Groq' | 'OpenRouter';
 

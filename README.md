@@ -47,11 +47,38 @@ Every result says where it came from and which model wrote it. Jugnu only calls 
 
 | Provider | First choice | Fallback |
 |---|---|---|
-| Gemini (built in) | `gemini-3.5-flash-lite` | `gemini-3.8-flash` |
+| Gemini (built in) | `gemini-3.8-flash` | `gemini-3.5-flash-lite` |
 | Groq (own key) | `openai/gpt-oss-120b` | `openai/gpt-oss-20b` |
 | OpenRouter (own key) | `z-ai/glm-5.3:free` | `openrouter/free` |
 
-If the first model is slow or busy, Jugnu moves to the fallback and rests the first for five minutes. If both fail, it shows a result labelled **Demo result**. The samples use prepared demo content. For your own notes, demo mode only counts themes and matches keywords.
+If the first model fails or takes longer than 4 seconds, the fallback starts too and the first good answer wins. The slow model then rests for five minutes. If both fail, the result is labelled **Demo result**.
+
+The two samples use prepared demo results. For your own notes, offline mode runs a small search engine in the browser (TF-IDF with cosine similarity, plus related concepts), so it can find "exhausted" when you ask what "drained" you. It quotes real entries and doesn't guess at causes.
+
+## Efficiency
+
+| Safeguard | What it does | Where |
+|---|---|---|
+| Web Worker with streaming reads | Files up to 15 MB are read in chunks and parsed away from the main thread, so the page stays responsive. A year can hold up to 5,000 entries, and the app says so if a file has more. If workers are unavailable, the same code runs directly. | `src/workers/parser.worker.ts`, `src/utils/fileReader.ts` |
+| Paged entry list | Shows 50 entries at a time, so a list of 5,000 stays light. | `src/components/EntryList.tsx` |
+| LRU answer cache | Repeated requests reuse a saved answer. Only the 50 most recently used are kept. | `src/services/aiClient.ts`, `src/utils/lruCache.ts` |
+| Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
+| Loaded when needed | The Gemini and Firebase code downloads only when first used. | `src/services/gemini.ts` |
+
+## Security
+
+- **No Gemini key in the site.** Requests go through Firebase AI Logic.
+- **App Check support.** Set `VITE_RECAPTCHA_SITE_KEY` at build time and turn on enforcement in Firebase, and only this site can use the project's Gemini quota. See `.env.example`.
+- **Request limit.** A sliding window allows 12 live requests a minute in each tab (`src/utils/rateLimiter.ts`).
+- **Prompt injection defence.** User text goes inside `<untrusted_...>` blocks with angle brackets escaped, so a note can't close the block and pose as instructions.
+- **Security headers.** A strict Content-Security-Policy, plus `nosniff`, frame blocking, and a referrer policy, in `firebase.json`.
+
+## Accessibility
+
+- A skip link, a full keyboard tab pattern (arrow keys, Home, End), and visible focus
+- Status messages announced to screen readers
+- Evidence strength is always written in words, never shown by colour alone
+- Animation turns off when the device asks for reduced motion
 
 ## What to know about privacy
 
@@ -73,6 +100,8 @@ npm test
 npm run build
 ```
 
+The tests cover parsing, quotes, privacy, the AI client, rate limits, the token budget, and offline search. `src/App.integration.test.tsx` runs the main workflows through the real interface.
+
 ## Built with
 
 React, TypeScript, Vite, Tailwind CSS, Google Gemini through Firebase AI Logic and `@google/genai`, Zod, Vitest, and Firebase Hosting. The mascot is original and follows the simple style rules of the MIT-licensed [ip-as-logo](https://github.com/s1dashu/ip-as-logo-skill) project.
@@ -82,5 +111,6 @@ React, TypeScript, Vite, Tailwind CSS, Google Gemini through Firebase AI Logic a
 | `src/components` | Screens and shared interface parts |
 | `src/hooks` | App state and the links between the five steps |
 | `src/services` | Prompts, schemas, Gemini connection, and demo engine |
-| `src/utils` | Parsing, evidence lookup, privacy filter, and export |
+| `src/workers` | Background file parsing |
+| `src/utils` | Parsing, search, token budget, rate limit, evidence lookup, privacy filter, and export |
 | `src/data` | Sample years and their demo results |

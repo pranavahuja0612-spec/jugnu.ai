@@ -5,21 +5,14 @@ import { JugnuFigure } from './components/JugnuMascot';
 import { KeyDialog } from './components/KeyDialog';
 import { PlanTab } from './components/PlanTab';
 import { ReflectionTab } from './components/ReflectionTab';
+import { STEP_PANEL_ID, StepTabs, stepTabId } from './components/StepTabs';
 import { StoryTab } from './components/StoryTab';
-import { Button } from './components/ui';
+import { Button, HasMovedContext } from './components/ui';
 import { YearTab } from './components/YearTab';
-import { useWorkspace, type TabId, type TaskName, type Workspace } from './hooks/useWorkspace';
+import { useWorkspace, type TaskName, type Workspace } from './hooks/useWorkspace';
 
 /** The key button only appears at /?connect, so visitors never see it. */
 const OWNER_MODE = new URLSearchParams(window.location.search).has('connect');
-
-const TABS: { id: TabId; label: string; short: string }[] = [
-  { id: 'year', label: 'Your Year', short: 'Year' },
-  { id: 'reflection', label: 'Reflection', short: 'Reflect' },
-  { id: 'ask', label: 'Ask & Reshape', short: 'Ask' },
-  { id: 'plan', label: 'Plan', short: 'Plan' },
-  { id: 'story', label: 'Story', short: 'Story' },
-];
 
 const BUSY_TEXT: Record<TaskName, string> = {
   reflection: 'Jugnu is reading your year…',
@@ -77,9 +70,18 @@ export function App() {
   const [isKeyOpen, setIsKeyOpen] = useState(false);
   const showsLive = reflection?.provenance.source !== 'demo';
   const currentTask = busy[0];
+  // The first page load must leave focus at the top, so the skip link comes first.
+  const [hasMoved, setHasMoved] = useState(false);
+  if (tab !== 'year' && !hasMoved) setHasMoved(true);
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-8">
+      <a
+        href="#main-content"
+        className="no-print absolute top-4 left-4 z-10 -translate-y-24 bg-cream px-6 py-3 text-lg font-bold text-night focus:translate-y-0"
+      >
+        Skip to main content
+      </a>
       <header className="no-print flex flex-wrap items-center justify-between gap-4 py-6">
         <div className="flex items-center gap-4">
           <JugnuFigure state="bright" className="size-16" />
@@ -100,26 +102,7 @@ export function App() {
         </div>
       </header>
 
-      <nav aria-label="Steps" className="no-print border-2 border-line">
-        <ol className="grid grid-cols-5">
-          {TABS.map(({ id, label, short }, index) => (
-            <li key={id}>
-              <button
-                type="button"
-                aria-label={`Step ${index + 1}: ${label}`}
-                aria-current={tab === id ? 'step' : undefined}
-                onClick={() => void actions.openTab(id)}
-                className={`flex min-h-14 w-full cursor-pointer items-center justify-center px-1 py-3 text-base font-bold transition-colors sm:text-xl ${
-                  tab === id ? 'bg-amber text-night' : 'text-cream hover:bg-raised'
-                }`}
-              >
-                <span className="sm:hidden">{short}</span>
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <StepTabs current={tab} onOpen={(id) => void actions.openTab(id)} />
 
       <div role="status" aria-live="polite" className="no-print">
         {currentTask && <p className="mt-4 text-lg text-amber">{BUSY_TEXT[currentTask]}</p>}
@@ -133,8 +116,12 @@ export function App() {
         )}
       </div>
 
-      <main className="pt-10">
-        <CurrentTab workspace={workspace} />
+      <main id="main-content" tabIndex={-1} className="pt-10 outline-none">
+        <div role="tabpanel" id={STEP_PANEL_ID} aria-labelledby={stepTabId(tab)}>
+          <HasMovedContext value={hasMoved}>
+            <CurrentTab workspace={workspace} />
+          </HasMovedContext>
+        </div>
       </main>
 
       <footer className="no-print mt-16 max-w-3xl text-base text-muted">
@@ -151,7 +138,6 @@ export function App() {
           }}
         />
       )}
-
     </div>
   );
 }

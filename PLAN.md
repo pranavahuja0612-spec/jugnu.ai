@@ -49,6 +49,14 @@
 - [ ] Night Garden map: 6 areas (people, work, rest, money, joy, growth) lit by how much evidence each has. Entries and insights already carry a `lifeArea` tag for this.
 - [ ] Tap an area to filter its entries and insights
 
+## Main Round Upgrades (from the 92.25 warm-up score)
+- [x] Efficiency: Web Worker file reading to 15 MB, paged entry list, LRU cache, token budget
+- [x] Security: App Check wiring, request limit, untrusted-data tags, security headers
+- [x] Free-tier models with Groq and OpenRouter keys
+- [x] Offline TF-IDF search
+- [x] Workflow tests, keyboard tabs, skip link
+- [ ] USER: create a reCAPTCHA v3 site key and turn on App Check enforcement
+
 # Main Round Phases
 
 ## Phase 1 (0:00-0:20): Decode and lock scope

@@ -66,7 +66,9 @@ export function getPrivacyView(entries: Entry[], insights: Insight[]): PrivacyVi
   // Locking "Meera and Papa..." makes those names private everywhere, not just on that card.
   const lockedTitles = new Set(insights.filter((insight) => insight.isPrivate).flatMap((insight) => toWords(insight.title)));
   const lockedNames = new Set(blockedEntries.flatMap((entry) => findNames(entry.text)).filter((name) => lockedTitles.has(name)));
-  const echoesEntry = createLeakCheck(blockedEntries, openEntries);
+  // Built on first use, so toggling locks on a large year stays quick before any insights exist.
+  let leakCheck: ((text: string) => boolean) | null = null;
+  const echoesEntry = (text: string) => (leakCheck ??= createLeakCheck(blockedEntries, openEntries))(text);
   const leaks = (text: string) => echoesEntry(text) || toWords(text).some((word) => lockedNames.has(word));
   const shareableInsights = insights.filter(
     (insight) =>

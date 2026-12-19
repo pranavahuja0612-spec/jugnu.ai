@@ -2,9 +2,12 @@ import type { Entry } from '../types';
 import { splitLeadingDate } from './dates';
 import { classifyLifeArea } from './lexicon';
 
-export const MAX_FILE_BYTES = 2 * 1024 * 1024;
-export const MAX_ENTRIES = 300;
+const MAX_FILE_MB = 15;
+export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
+export const MAX_ENTRIES = 5000;
 const MAX_ENTRY_CHARS = 1500;
+/** How much of the start of a file is enough to judge its format and whether it is readable. */
+const SAMPLE_CHARS = 20_000;
 export const ACCEPTED_EXTENSIONS = ['.csv', '.txt', '.md', '.ics', '.json'];
 
 type Format = 'csv' | 'ics' | 'json' | 'text';
@@ -17,50 +20,96 @@ export interface ParseResult {
   warning: string | null;
 }
 
+/** All that is needed to number new entries, so a worker never receives the existing ones. */
+export interface Numbering {
+  count: number;
+  highest: number;
+}
+
+/** Takes text in pieces of any size. Call end once after the last piece. */
+interface ChunkReader {
+  push: (chunk: string) => void;
+  end: () => void;
+}
+interface EntryReader extends ChunkReader {
+  entries: RawEntry[];
+}
+
 const DATE_HEADER = /^(date|day|month|week|period|timestamp|when|start|created)/i;
 
-/** Reads CSV, including quoted cells with commas, quotes, and line breaks. */
-export function readCsv(content: string): string[][] {
-  const rows: string[][] = [];
+/** Reads CSV in pieces, including quoted cells with commas, quotes, and line breaks. */
+function createCsvReader(onRow: (row: string[]) => void): ChunkReader {
   let row: string[] = [];
   let cell = '';
+  let isBlank = true;
   let quoted = false;
-  const endRow = () => {
-    row.push(cell.trim());
-    if (row.some(Boolean)) rows.push(row);
-    row = [];
-    cell = '';
+  let justClosed = false;
+
+  const append = (text: string) => {
+    cell += text;
+    if (isBlank && text.trim()) isBlank = false;
   };
-  for (let i = 0; i < content.length; i += 1) {
-    const char = content[i];
-    if (quoted) {
-      if (char === '"' && content[i + 1] === '"') {
-        cell += '"';
-        i += 1;
-      } else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"' && cell.trim() === '') {
-      quoted = true;
-      cell = '';
-    } else if (char === ',') {
-      row.push(cell.trim());
-      cell = '';
-    } else if (char === '\n') endRow();
-    else if (char !== '\r') cell += char;
-  }
-  endRow();
+  const clearCell = () => {
+    cell = '';
+    isBlank = true;
+  };
+  const endCell = () => {
+    row.push(cell.trim());
+    clearCell();
+  };
+  const endRow = () => {
+    endCell();
+    if (row.some(Boolean)) onRow(row);
+    row = [];
+  };
+  const push = (chunk: string) => {
+    let index = 0;
+    while (index < chunk.length) {
+      if (quoted) {
+        const close = chunk.indexOf('"', index);
+        quoted = close === -1;
+        justClosed = !quoted;
+        append(chunk.slice(index, quoted ? chunk.length : close));
+        index = quoted ? chunk.length : close + 1;
+        continue;
+      }
+      const char = chunk.charAt(index);
+      let next = index + 1;
+      if (char === '"' && justClosed) {
+        // A doubled quote is a literal one, even when the pair is split across two pieces.
+        append(char);
+        quoted = true;
+      } else if (char === '"' && isBlank) {
+        clearCell();
+        quoted = true;
+      } else if (char === ',') endCell();
+      else if (char === '\n') endRow();
+      else if (char !== '\r') {
+        while (next < chunk.length && !',"\r\n'.includes(chunk.charAt(next))) next += 1;
+        append(chunk.slice(index, next));
+      }
+      justClosed = false;
+      index = next;
+    }
+  };
+  return { push, end: endRow };
+}
+
+function readCsv(content: string): string[][] {
+  const rows: string[][] = [];
+  const reader = createCsvReader((row) => rows.push(row));
+  reader.push(content);
+  reader.end();
   return rows;
 }
 
-function parseCsv(content: string): RawEntry[] {
-  const rows = readCsv(content);
-  const first = rows[0] ?? [];
-  const hasHeader = rows.length > 1 && first.every((cell) => !/^[\d₹$.-]/.test(cell));
-  const headers = hasHeader ? first.map((cell) => cell.replace(/_/g, ' ')) : [];
-  const named = headers.findIndex((header) => DATE_HEADER.test(header));
-  const dateColumn = named === -1 ? 0 : named;
+function createCsvParser(): EntryReader {
+  const entries: RawEntry[] = [];
+  let headers: string[] = [];
+  let dateColumn = 0;
+  let first: string[] | null = null;
 
-  return (hasHeader ? rows.slice(1) : rows).map((row) => {
+  const addRow = (row: string[]) => {
     const { date } = splitLeadingDate(row[dateColumn] ?? '');
     const text = row
       .map((cell, index) => {
@@ -69,8 +118,32 @@ function parseCsv(content: string): RawEntry[] {
       })
       .filter(Boolean)
       .join(' · ');
-    return { date, text };
+    if (text) entries.push({ date, text });
+  };
+  /** The first row only counts as a header once a second row exists, so it is held until then. */
+  const settleFirst = (row: string[], hasMore: boolean) => {
+    if (hasMore && row.every((cell) => !/^[\d₹$.-]/.test(cell))) {
+      headers = row.map((cell) => cell.replace(/_/g, ' '));
+      dateColumn = Math.max(0, headers.findIndex((header) => DATE_HEADER.test(header)));
+    } else addRow(row);
+  };
+
+  let rowCount = 0;
+  const reader = createCsvReader((row) => {
+    rowCount += 1;
+    if (rowCount === 1) {
+      first = row;
+      return;
+    }
+    if (first) settleFirst(first, true);
+    first = null;
+    addRow(row);
   });
+  const end = () => {
+    reader.end();
+    if (first) settleFirst(first, false);
+  };
+  return { entries, push: reader.push, end };
 }
 
 function parseIcs(content: string): RawEntry[] {
@@ -120,15 +193,17 @@ function parseJson(content: string): RawEntry[] {
 }
 
 /** New entries start at a date, a bullet, or after a blank line. Headings can set the date. */
-function parseText(content: string): RawEntry[] {
+function createTextParser(): EntryReader {
   const entries: RawEntry[] = [];
   let headingDate: string | null = null;
   let startNew = true;
-  for (const rawLine of content.split(/\r?\n/)) {
+  let unfinished = '';
+
+  const addLine = (rawLine: string) => {
     const line = rawLine.trim();
     if (!line || /^[-=*_]{3,}$/.test(line)) {
       startNew = true;
-      continue;
+      return;
     }
     const isHeading = /^#{1,6}\s/.test(line);
     const isBullet = /^([-*•]|\d{1,2}[.)])\s+/.test(line);
@@ -138,77 +213,180 @@ function parseText(content: string): RawEntry[] {
       headingDate = date;
       if (rest && date) entries.push({ date, text: rest });
       startNew = true;
-      continue;
+      return;
     }
     if (date && !rest) {
       headingDate = date;
       startNew = true;
-      continue;
+      return;
     }
     const previous = entries.at(-1);
     if (date || isBullet || startNew || !previous) entries.push({ date: date ?? headingDate, text: rest });
-    else previous.text = `${previous.text} ${rest}`;
+    else if (previous.text.length < MAX_ENTRY_CHARS) previous.text = `${previous.text} ${rest}`;
     startNew = false;
-  }
-  return entries;
+  };
+  const push = (chunk: string) => {
+    const lastBreak = chunk.lastIndexOf('\n');
+    if (lastBreak === -1) {
+      unfinished += chunk;
+      return;
+    }
+    const lines = (unfinished + chunk.slice(0, lastBreak)).split('\n');
+    unfinished = chunk.slice(lastBreak + 1);
+    lines.forEach(addLine);
+  };
+  return { entries, push, end: () => addLine(unfinished) };
 }
 
-export function detectFormat(content: string, fileName = ''): Format {
+function formatFromName(fileName: string): Format | null {
   const extension = fileName.slice(fileName.lastIndexOf('.')).toLowerCase();
   if (extension === '.csv') return 'csv';
   if (extension === '.ics') return 'ics';
   if (extension === '.json') return 'json';
   if (extension === '.md' || extension === '.txt') return 'text';
+  return null;
+}
 
-  const trimmed = content.trim();
-  if (/^BEGIN:VCALENDAR/i.test(trimmed)) return 'ics';
-  if (/^[[{]/.test(trimmed)) {
+function detectFormat(content: string, fileName: string): Format {
+  const named = formatFromName(fileName);
+  if (named) return named;
+
+  const sample = content.slice(0, SAMPLE_CHARS).trim();
+  if (/^BEGIN:VCALENDAR/i.test(sample)) return 'ics';
+  if (/^[[{]/.test(sample)) {
     try {
-      JSON.parse(trimmed);
+      JSON.parse(content);
       return 'json';
     } catch {
       return 'text';
     }
   }
-  const rows = readCsv(trimmed);
+  const rows = readCsv(sample);
+  // The sample can end in the middle of a row, so that row says nothing about the width.
+  if (content.length > SAMPLE_CHARS) rows.pop();
   const width = rows[0]?.length ?? 0;
   const looksTabular =
     rows.length > 1 && width > 1 && rows.every((row) => row.length === width) && rows[0]?.every((cell) => cell.length < 30);
   return looksTabular ? 'csv' : 'text';
 }
 
-const PARSERS: Record<Format, (content: string) => RawEntry[]> = {
-  csv: parseCsv,
-  ics: parseIcs,
-  json: parseJson,
-  text: parseText,
-};
+const PARSERS: Record<'ics' | 'json', (content: string) => RawEntry[]> = { ics: parseIcs, json: parseJson };
+
+export const numberingOf = (existing: Entry[]): Numbering => ({
+  count: existing.length,
+  highest: existing.reduce((max, entry) => Math.max(max, Number(entry.id.slice(1))), 0),
+});
+
+/** Numbers and trims raw entries. With stoppedEarly the full total is unknown, so the warning does not claim one. */
+function toResult(raw: RawEntry[], source: string, { count, highest }: Numbering, stoppedEarly = false): ParseResult {
+  const room = Math.max(0, MAX_ENTRIES - count);
+  const entries = raw.slice(0, room).map((entry, index): Entry => {
+    const text = entry.text.trim().slice(0, MAX_ENTRY_CHARS);
+    return {
+      id: `E${highest + 1 + index}`,
+      date: entry.date,
+      text,
+      source,
+      lifeArea: classifyLifeArea(text),
+      isPrivate: false,
+    };
+  });
+  if (raw.length === 0) return { entries, warning: `${source}: no readable entries found. Try one note per line.` };
+  if (raw.length <= room) return { entries, warning: null };
+  const added = stoppedEarly
+    ? `${room === 0 ? 'no' : `only the first ${room}`} entries were added`
+    : `only ${room} of ${raw.length} entries were added`;
+  return { entries, warning: `${source}: ${added}. The limit is ${MAX_ENTRIES}.` };
+}
+
+function parseWhole(content: string, source: string, numbering: Numbering): ParseResult {
+  try {
+    const clean = content.replace(/^\uFEFF/, '');
+    const format = detectFormat(clean, source);
+    if (format === 'ics' || format === 'json') {
+      return toResult(PARSERS[format](clean).filter((entry) => entry.text.trim()), source, numbering);
+    }
+    const parser = format === 'csv' ? createCsvParser() : createTextParser();
+    parser.push(clean);
+    parser.end();
+    return toResult(parser.entries, source, numbering);
+  } catch {
+    return { entries: [], warning: `${source}: this file could not be read. Check that it is a valid export, or paste the text instead.` };
+  }
+}
 
 /** Turns any supported content into entries. Never throws: problems come back as a warning. */
 export function parseContent(content: string, source: string, existing: Entry[] = []): ParseResult {
-  const nextNumber = existing.reduce((max, entry) => Math.max(max, Number(entry.id.slice(1))), 0) + 1;
+  return parseWhole(content, source, numberingOf(existing));
+}
+
+/** Streams a file as text. One decoder spans every chunk, so a split ₹ or Hindi letter stays whole. */
+async function* readChunks(file: File): AsyncGenerator<string> {
+  if (typeof file.stream !== 'function') {
+    yield await file.text();
+    return;
+  }
+  const reader = file.stream().getReader();
+  const decoder = new TextDecoder();
   try {
-    const clean = content.replace(/^\uFEFF/, '');
-    const raw = PARSERS[detectFormat(clean, source)](clean).filter((entry) => entry.text.trim());
-    const room = Math.max(0, MAX_ENTRIES - existing.length);
-    const entries = raw.slice(0, room).map((entry, index): Entry => {
-      const text = entry.text.trim().slice(0, MAX_ENTRY_CHARS);
-      return {
-        id: `E${nextNumber + index}`,
-        date: entry.date,
-        text,
-        source,
-        lifeArea: classifyLifeArea(text),
-        isPrivate: false,
-      };
-    });
-    if (raw.length === 0) return { entries, warning: `${source}: no readable entries found. Try one note per line.` };
-    if (raw.length > room) {
-      return { entries, warning: `${source}: only ${room} of ${raw.length} entries were added. The limit is ${MAX_ENTRIES}.` };
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      yield decoder.decode(part.value, { stream: true });
     }
-    return { entries, warning: null };
+    yield decoder.decode();
+  } finally {
+    await reader.cancel();
+  }
+}
+
+/** Joins the first chunks until there is enough text to judge. Yields nothing for a blank file. */
+async function* withSampleFirst(chunks: AsyncGenerator<string>): AsyncGenerator<string> {
+  let sample = '';
+  let sampled = false;
+  for await (const chunk of chunks) {
+    if (sampled) yield chunk;
+    else {
+      sample = (sample + chunk).trimStart();
+      sampled = sample.length >= SAMPLE_CHARS;
+      if (sampled) yield sample;
+    }
+  }
+  if (!sampled && sample) yield sample;
+}
+
+/**
+ * Reads and parses a file in chunks. Text and CSV stop as soon as the entry limit is passed.
+ * Runs inside the worker, or directly when there is none. Never rejects.
+ */
+export async function parseFile(file: File, numbering: Numbering): Promise<ParseResult> {
+  const source = file.name;
+  const format = formatFromName(source);
+  const parser = format === 'csv' ? createCsvParser() : format === 'text' ? createTextParser() : null;
+  const pieces: string[] = [];
+  let isFirst = true;
+  try {
+    for await (const chunk of withSampleFirst(readChunks(file))) {
+      if (isFirst && isGibberish(chunk.slice(0, SAMPLE_CHARS))) {
+        return {
+          entries: [],
+          warning: `${source}: I can’t make sense of that text. Try a few plain notes with dates, or open a sample.`,
+        };
+      }
+      isFirst = false;
+      if (!parser) {
+        pieces.push(chunk);
+        continue;
+      }
+      parser.push(chunk);
+      if (numbering.count + parser.entries.length > MAX_ENTRIES) {
+        return toResult(parser.entries, source, numbering, true);
+      }
+    }
+    if (isFirst) return { entries: [], warning: `${source}: this file is empty. Add a few notes to it, or open a sample.` };
+    if (!parser) return parseWhole(pieces.join(''), source, numbering);
+    parser.end();
+    return toResult(parser.entries, source, numbering);
   } catch {
-    return { entries: [], warning: `${source}: this file could not be read. Check that it is a valid export, or paste the text instead.` };
+    return { entries: [], warning: `${source}: this file could not be opened. Try saving it again.` };
   }
 }
 
@@ -217,7 +395,7 @@ export function checkFile(name: string, size: number): string | null {
   if (!ACCEPTED_EXTENSIONS.some((extension) => name.toLowerCase().endsWith(extension))) {
     return `${name}: this file type is not supported. Use ${ACCEPTED_EXTENSIONS.join(', ')}.`;
   }
-  if (size > MAX_FILE_BYTES) return `${name}: this file is over 2 MB. Export a shorter date range.`;
+  if (size > MAX_FILE_BYTES) return `${name}: this file is over ${MAX_FILE_MB} MB. Export a shorter date range.`;
   return null;
 }
 

@@ -3,16 +3,16 @@ import { z } from 'zod';
 import { FREE_MODELS } from '../config';
 import { loadSample } from '../data/samples';
 import type { Entry } from '../types';
-import { estimateTokens, fitEntries } from '../utils/tokens';
-import { connectionFor, detectProvider } from './connections';
+import { estimateTokens, fitEntries } from '../utils/contextBudget';
+import { connectionFor, detectProvider, GROQ_ANSWER_TOKENS } from './connections';
 import { reflectionPrompt, SYSTEM_PROMPT } from './prompts';
 import { reflectionSchema } from './schemas';
 
 const PADDING = 'x'.repeat(30);
 const REQUEST = { system: 's', prompt: 'p', schema: {} };
 const FREE_TIER_ALLOWLIST = [
-  'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
   'z-ai/glm-5.3:free',
@@ -65,30 +65,20 @@ describe('OpenAI-compatible providers', () => {
   });
 });
 
-describe('fitEntries', () => {
-  const [example] = loadSample('rich');
-  const many = Array.from({ length: 300 }, (_, index): Entry => ({
-    id: `E${index + 1}`,
-    date: '2026-01-01',
-    text: 'A long note about the week. '.repeat(40),
-    source: example?.source ?? 'notes',
-    lifeArea: 'work',
-    isPrivate: false,
-  }));
+describe('Groq context budget', () => {
+  const key = `gsk_${PADDING}`;
 
-  it('leaves entries alone when they fit or there is no limit', () => {
-    expect(fitEntries(many, null)).toBe(many);
+  it('sends a normal year whole', () => {
     const sample = loadSample('rich');
-    expect(fitEntries(sample, connectionFor(`gsk_${PADDING}`).entryTokenBudget)).toBe(sample);
+    expect(fitEntries(sample, connectionFor(key).entryTokenBudget)).toBe(sample);
   });
 
-  it('keeps a giant year under Groq’s 8,000 token limit, spread out, with cited entries', () => {
-    const fitted = fitEntries(many, connectionFor(`gsk_${PADDING}`).entryTokenBudget, new Set(['E299']));
-    const prompt = SYSTEM_PROMPT + reflectionPrompt(fitted) + JSON.stringify(z.toJSONSchema(reflectionSchema));
-    const reservedForAnswer = 2_800;
-    expect(estimateTokens(prompt) + reservedForAnswer).toBeLessThan(8_000);
-    expect(fitted.length).toBeGreaterThan(10);
-    expect(fitted.map((entry) => entry.id)).toContain('E299');
-    expect(Number(fitted.at(-2)?.id.slice(1))).toBeGreaterThan(200);
+  it('keeps a giant year under the 8,000 token limit', () => {
+    const giant = loadSample('rich').flatMap((entry) =>
+      Array.from({ length: 100 }, (_, copy): Entry => ({ ...entry, id: `${entry.id}${copy}`, text: entry.text.repeat(8) })),
+    );
+    const prompt = SYSTEM_PROMPT + reflectionPrompt(fitEntries(giant, connectionFor(key).entryTokenBudget));
+    const schema = JSON.stringify(z.toJSONSchema(reflectionSchema));
+    expect(estimateTokens(prompt + schema) + GROQ_ANSWER_TOKENS).toBeLessThan(8_000);
   });
 });

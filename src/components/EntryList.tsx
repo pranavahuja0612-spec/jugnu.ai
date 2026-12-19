@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { Lock, LockOpen } from 'lucide-react';
 import { LIFE_AREAS } from '../types';
 import type { Entry, LifeArea } from '../types';
@@ -8,7 +8,12 @@ import { looksSensitive } from '../utils/lexicon';
 import { JugnuMascot } from './JugnuMascot';
 import { Button } from './ui';
 
+/** Only one page of rows is in the DOM at a time, so thousands of entries stay quick. */
+const PAGE_SIZE = 50;
+
 type Filter = 'all' | 'locked' | LifeArea;
+
+const formatCount = (count: number) => count.toLocaleString('en-IN');
 
 const FOCUS_RING = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-amber';
 
@@ -49,6 +54,26 @@ const EntryRow = memo(function EntryRow({ entry, onToggle }: EntryRowProps) {
   );
 });
 
+interface PageButtonProps {
+  label: 'Previous' | 'Next';
+  isOff: boolean;
+  onClick: () => void;
+}
+
+/** Uses aria-disabled, not disabled, so keyboard focus is not lost on reaching the first or last page. */
+function PageButton({ label, isOff, onClick }: PageButtonProps) {
+  return (
+    <Button
+      aria-label={`${label} ${PAGE_SIZE} entries`}
+      aria-disabled={isOff}
+      onClick={onClick}
+      className="aria-disabled:cursor-not-allowed aria-disabled:border-line aria-disabled:bg-raised aria-disabled:text-muted"
+    >
+      {label}
+    </Button>
+  );
+}
+
 interface EntryListProps {
   entries: Entry[];
   onToggle: (id: string) => void;
@@ -58,6 +83,9 @@ interface EntryListProps {
 export function EntryList({ entries, onToggle, onToggleArea }: EntryListProps) {
   const [search, setSearch] = useState('');
   const [chosenFilter, setChosenFilter] = useState<Filter>('all');
+  const [chosenPage, setChosenPage] = useState(0);
+  const deferredSearch = useDeferredValue(search);
+  const scrollArea = useRef<HTMLDivElement>(null);
 
   const presentAreas = useMemo(
     () => LIFE_AREAS.filter((area) => entries.some((entry) => entry.lifeArea === area)),
@@ -70,13 +98,26 @@ export function EntryList({ entries, onToggle, onToggleArea }: EntryListProps) {
   const filter: Filter = chosenFilter === 'locked' ? 'locked' : (selectedArea ?? 'all');
 
   const visible = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = deferredSearch.trim().toLowerCase();
     return entries.filter((entry) => {
       const inFilter = filter === 'all' || (filter === 'locked' ? entry.isPrivate : entry.lifeArea === filter);
       const searchable = `${entry.id} ${formatDate(entry.date)} ${entry.text}`.toLowerCase();
       return inFilter && searchable.includes(query);
     });
-  }, [entries, filter, search]);
+  }, [entries, filter, deferredSearch]);
+
+  const lastPage = Math.max(0, Math.ceil(visible.length / PAGE_SIZE) - 1);
+  // Locking, filtering, or replacing entries can shorten the list, so stay on a page that exists.
+  const page = Math.min(chosenPage, lastPage);
+  const start = page * PAGE_SIZE;
+  const rows = useMemo(() => visible.slice(start, start + PAGE_SIZE), [visible, start]);
+  const hasPages = lastPage > 0;
+
+  const goToPage = (next: number) => {
+    if (next < 0 || next > lastPage) return;
+    setChosenPage(next);
+    if (scrollArea.current) scrollArea.current.scrollTop = 0;
+  };
 
   const areaFullyLocked =
     selectedArea !== null && entries.every((entry) => entry.lifeArea !== selectedArea || entry.isPrivate);
@@ -108,7 +149,10 @@ export function EntryList({ entries, onToggle, onToggleArea }: EntryListProps) {
           id="entry-search"
           type="search"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setChosenPage(0);
+          }}
           className={`min-h-12 w-full max-w-xl border-2 border-line bg-surface px-4 py-2 text-lg text-cream ${FOCUS_RING}`}
         />
       </div>
@@ -119,7 +163,10 @@ export function EntryList({ entries, onToggle, onToggleArea }: EntryListProps) {
             key={value}
             type="button"
             aria-pressed={filter === value}
-            onClick={() => setChosenFilter(value)}
+            onClick={() => {
+              setChosenFilter(value);
+              setChosenPage(0);
+            }}
             className={`min-h-12 cursor-pointer border-2 px-4 py-2 text-lg font-bold ${FOCUS_RING} ${
               filter === value ? 'border-amber bg-amber text-night' : 'border-line text-cream hover:border-cream'
             }`}
@@ -137,19 +184,22 @@ export function EntryList({ entries, onToggle, onToggleArea }: EntryListProps) {
         </div>
       )}
 
-      <p aria-live="polite" className="sr-only">
-        Showing {countLabel(visible.length, 'entry', 'entries')}
+      <p aria-live="polite" className={hasPages ? 'text-lg text-muted' : 'sr-only'}>
+        {hasPages
+          ? `Showing ${formatCount(start + 1)} to ${formatCount(start + rows.length)} of ${formatCount(visible.length)}`
+          : `Showing ${countLabel(visible.length, 'entry', 'entries')}`}
       </p>
 
       {visible.length > 0 ? (
         <div
+          ref={scrollArea}
           role="region"
           aria-label="Your entries"
           tabIndex={0}
           className={`max-h-[560px] overflow-y-auto border-2 border-line bg-surface ${FOCUS_RING}`}
         >
           <ul>
-            {visible.map((entry) => (
+            {rows.map((entry) => (
               <EntryRow key={entry.id} entry={entry} onToggle={onToggle} />
             ))}
           </ul>
@@ -158,6 +208,13 @@ export function EntryList({ entries, onToggle, onToggleArea }: EntryListProps) {
         <p className="border-2 border-line bg-surface p-6 text-lg text-muted">
           No entries match. Try another word or choose All.
         </p>
+      )}
+
+      {hasPages && (
+        <nav aria-label="Entry pages" className="flex flex-wrap gap-3">
+          <PageButton label="Previous" isOff={page === 0} onClick={() => goToPage(page - 1)} />
+          <PageButton label="Next" isOff={page === lastPage} onClick={() => goToPage(page + 1)} />
+        </nav>
       )}
     </section>
   );

@@ -1,5 +1,5 @@
 import { RotateCw } from 'lucide-react';
-import { useEffect, useRef, type ButtonHTMLAttributes } from 'react';
+import { createContext, useContext, useEffect, useRef, type ButtonHTMLAttributes } from 'react';
 import type { Confidence, Evidence, Provenance } from '../types';
 import { formatDate } from '../utils/dates';
 import { FALLBACK_MESSAGE } from '../utils/labels';
@@ -25,10 +25,19 @@ export function Button({ variant = 'secondary', size = 'normal', className = '',
   );
 }
 
-/** Takes focus when its tab opens, so keyboard and screen reader users land in the right place. */
+/** False until the user first leaves the opening step. */
+export const HasMovedContext = createContext(false);
+
+/**
+ * Takes focus only when the control that opened this step has gone from the page, so keyboard and
+ * screen reader users are not sent back to the top. A step tab that was used keeps its focus.
+ */
 export function TabHeading({ title, lead }: { title: string; lead: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  const hasMoved = useContext(HasMovedContext);
+  useEffect(() => {
+    if (hasMoved && document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, [hasMoved]);
   return (
     <div className="no-print max-w-3xl">
       <h2 ref={heading} tabIndex={-1} className="font-display text-4xl leading-tight font-extrabold outline-none sm:text-6xl">

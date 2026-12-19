@@ -1,12 +1,13 @@
-import { FIREBASE_CONFIG, FREE_MODELS } from '../config';
+import { FREE_MODELS } from '../config';
 import type { ProviderName } from '../types';
 import type { Generate } from './aiClient';
+import { geminiHosted, geminiWithKey, TIMEOUT_MS } from './gemini';
 
-const TIMEOUT_MS = 25_000;
-
+/** Keeps one request well inside the free plans and quick to answer. */
+const DEFAULT_ENTRY_TOKENS = 30_000;
 /** Groq's free plan allows 8,000 tokens a minute, counting the prompt and the reserved answer. */
 const GROQ_ENTRY_TOKENS = 3_400;
-const GROQ_ANSWER_TOKENS = 2_800;
+export const GROQ_ANSWER_TOKENS = 2_800;
 
 export interface ModelRoute {
   model: string;
@@ -14,10 +15,10 @@ export interface ModelRoute {
 }
 export interface Connection {
   provider: ProviderName;
-  /** Tried in order. The last one is the fallback. */
+  /** The first choice, then the fallback. */
   routes: ModelRoute[];
-  /** Most tokens of entries to send at once, or null for no limit. */
-  entryTokenBudget: number | null;
+  /** Most tokens of entries to send in one request. */
+  entryTokenBudget: number;
 }
 
 /** An HTTP failure, with the wait the provider asked for. */
@@ -29,49 +30,6 @@ class HttpError extends Error {
     super(`Request failed with status ${status}`);
   }
 }
-
-const routesFor = (provider: ProviderName, make: (model: string) => Generate): ModelRoute[] =>
-  FREE_MODELS[provider].map((model) => ({ model, generate: make(model) }));
-
-const geminiWithKey =
-  (apiKey: string) =>
-  (model: string): Generate =>
-  async ({ system, prompt, schema }) => {
-    const { GoogleGenAI } = await import('@google/genai');
-    const interaction = await new GoogleGenAI({ apiKey }).interactions.create(
-      {
-        model,
-        system_instruction: system,
-        input: prompt,
-        response_format: { type: 'text', mime_type: 'application/json', schema },
-        generation_config: { thinking_level: 'low' },
-        store: false,
-      },
-      { timeout: TIMEOUT_MS, maxRetries: 0 },
-    );
-    return interaction.output_text ?? '';
-  };
-
-/** Gemini through Firebase AI Logic, so the public site never holds a Gemini key. */
-const geminiHosted =
-  (modelName: string): Generate =>
-  async ({ system, prompt, schema }) => {
-    const [{ getApps, initializeApp }, { getAI, getGenerativeModel, GoogleAIBackend }] = await Promise.all([
-      import('firebase/app'),
-      import('firebase/ai'),
-    ]);
-    const app = getApps()[0] ?? initializeApp(FIREBASE_CONFIG);
-    const model = getGenerativeModel(
-      getAI(app, { backend: new GoogleAIBackend() }),
-      {
-        model: modelName,
-        systemInstruction: system,
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema },
-      },
-      { timeout: TIMEOUT_MS },
-    );
-    return (await model.generateContent(prompt)).response.text();
-  };
 
 /** Groq and OpenRouter both speak the OpenAI chat format. */
 const openAiCompatible =
@@ -97,6 +55,16 @@ const openAiCompatible =
     return body.choices?.[0]?.message?.content ?? '';
   };
 
+const connect = (
+  provider: ProviderName,
+  generateWith: (model: string) => Generate,
+  entryTokenBudget = DEFAULT_ENTRY_TOKENS,
+): Connection => ({
+  provider,
+  routes: FREE_MODELS[provider].map((model) => ({ model, generate: generateWith(model) })),
+  entryTokenBudget,
+});
+
 /** Recognises a key by how it starts. Returns null when it matches no supported provider. */
 export function detectProvider(key: string): ProviderName | null {
   if (key.length < 20 || /\s/.test(key)) return null;
@@ -105,23 +73,20 @@ export function detectProvider(key: string): ProviderName | null {
   return key.startsWith('AIza') || key.startsWith('AQ.') ? 'Gemini' : null;
 }
 
-const hosted: Connection = { provider: 'Gemini', routes: routesFor('Gemini', geminiHosted), entryTokenBudget: null };
+const hosted = connect('Gemini', geminiHosted);
 
 /** Hosted Gemini when there is no usable key. Otherwise the free models of the key's provider. */
 export function connectionFor(key = ''): Connection {
-  const provider = detectProvider(key);
-  switch (provider) {
+  switch (detectProvider(key)) {
     case 'Gemini':
-      return { provider, routes: routesFor(provider, geminiWithKey(key)), entryTokenBudget: null };
+      return connect('Gemini', geminiWithKey(key));
     case 'Groq': {
-      const url = 'https://api.groq.com/openai/v1/chat/completions';
       const extras = { max_completion_tokens: GROQ_ANSWER_TOKENS, reasoning_effort: 'low' };
-      return { provider, routes: routesFor(provider, openAiCompatible(url, key, extras)), entryTokenBudget: GROQ_ENTRY_TOKENS };
+      return connect('Groq', openAiCompatible('https://api.groq.com/openai/v1/chat/completions', key, extras), GROQ_ENTRY_TOKENS);
     }
     case 'OpenRouter': {
-      const url = 'https://openrouter.ai/api/v1/chat/completions';
       const extras = { provider: { require_parameters: true } };
-      return { provider, routes: routesFor(provider, openAiCompatible(url, key, extras)), entryTokenBudget: null };
+      return connect('OpenRouter', openAiCompatible('https://openrouter.ai/api/v1/chat/completions', key, extras));
     }
     default:
       return hosted;

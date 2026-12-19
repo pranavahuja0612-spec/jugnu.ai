@@ -50,9 +50,12 @@ function ReshapeForm({ workspace }: { workspace: Workspace }) {
   const selected = insights.find((insight) => insight.id === challengeId) ?? insights[0];
   const isBusy = busy.includes('reshape');
 
+  // "Challenge this" opens this tab with an insight chosen, so start in the note box. Later changes
+  // come from the list below and must not move focus, so this reads the value from the first render.
+  const startedFromCard = useRef(challengeId !== null);
   useEffect(() => {
-    if (challengeId) noteField.current?.focus();
-  }, [challengeId]);
+    if (startedFromCard.current) noteField.current?.focus();
+  }, []);
 
   if (!selected) return <p className="text-lg text-muted">Insights appear here once your year has been read.</p>;
 

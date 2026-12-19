@@ -6,11 +6,13 @@ import { connectionFor, type Connection } from '../services/connections';
 import { answerPrompt, planPrompt, reflectionPrompt, reshapePrompt, storyPrompt, SYSTEM_PROMPT } from '../services/prompts';
 import { answerSchema, planSchema, reflectionSchema, reshapeSchema, storySchema } from '../services/schemas';
 import type { Admission, Answer, Entry, Insight, LifeArea, PlanAction, Provenance, Story } from '../types';
+import { fitEntries } from '../utils/contextBudget';
 import { buildInsights, capAnswerConfidence, capConfidence, resolveEvidence } from '../utils/evidence';
 import { hashText } from '../utils/hash';
+import { readFile } from '../utils/fileReader';
 import { checkFile, isGibberish, parseContent } from '../utils/parser';
 import { getPrivacyView, scrubStory } from '../utils/privacy';
-import { fitEntries } from '../utils/tokens';
+import { createSearchIndex } from '../utils/semanticSearch';
 
 export type TabId = 'year' | 'reflection' | 'ask' | 'plan' | 'story';
 export type TaskName = 'reflection' | 'answer' | 'reshape' | 'plan' | 'story';
@@ -38,6 +40,8 @@ interface State {
 const NOTHING_GENERATED = { reflection: null, answers: [], plan: null, story: null, challengeId: null };
 const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, connection: connectionFor() };
 const runAi = createAiClient();
+/** When a year is too big to send whole, this many related entries go first. */
+const MAX_PRIORITY_ENTRIES = 60;
 
 const entriesPrint = (entries: Entry[]) => hashText(entries.map((entry) => entry.id + entry.text).join('|'));
 const insightsPrint = (insights: Insight[]) =>
@@ -129,7 +133,7 @@ export function useWorkspace() {
 
   const openTab = useCallback(
     async (tab: TabId) => {
-      update({ tab, notice: null });
+      update({ tab, notice: null, challengeId: null });
       if (tab === 'year' || latest.current.entries.length === 0) return;
       if (!latest.current.reflection) await reflect();
       const { reflection, plan, story } = latest.current;
@@ -172,22 +176,27 @@ export function useWorkspace() {
 
   const addFiles = useCallback(
     async (files: File[]) => {
+      const startedIn = session.current;
       const problems: string[] = [];
       for (const file of files) {
-        let problem = checkFile(file.name, file.size);
-        if (!problem) {
-          try {
-            addText(await file.text(), file.name);
-            problem = latest.current.notice;
-          } catch {
-            problem = `${file.name}: this file could not be opened. Try saving it again.`;
-          }
+        const unsupported = checkFile(file.name, file.size);
+        if (unsupported) {
+          problems.push(unsupported);
+          continue;
         }
-        if (problem) problems.push(problem);
+        update({ notice: `Reading ${file.name}…` });
+        const { entries: added, warning } = await readFile(file, latest.current.entries);
+        if (session.current !== startedIn) return;
+        if (warning) problems.push(warning);
+        // Numbered again here, because notes may have been pasted while the file was being read.
+        const { entries } = latest.current;
+        const highest = entries.reduce((max, entry) => Math.max(max, Number(entry.id.slice(1))), 0);
+        const numbered = added.map((entry, index) => ({ ...entry, id: `E${highest + index + 1}` }));
+        update({ entries: [...entries, ...numbered] });
       }
       update({ notice: problems.join(' ') || null });
     },
-    [addText, update],
+    [update],
   );
 
   const setEntriesPrivate = useCallback(
@@ -228,7 +237,8 @@ export function useWorkspace() {
         return;
       }
       const { entries, connection } = latest.current;
-      const readable = fitEntries(entries, connection.entryTokenBudget);
+      const related = createSearchIndex(entries).search(question, MAX_PRIORITY_ENTRIES);
+      const readable = fitEntries(entries, connection.entryTokenBudget, related.map((hit) => hit.entry.id));
       await perform(
         'answer',
         { prompt: answerPrompt(question, readable), schema: answerSchema, demo: () => demoAnswer(question, entries) },
@@ -255,7 +265,7 @@ export function useWorkspace() {
         update({ notice: 'Tell Jugnu what is wrong or missing, in a sentence or two.' });
         return false;
       }
-      const cited = new Set(insight.evidence.map((item) => item.entryId));
+      const cited = insight.evidence.map((item) => item.entryId);
       const readable = fitEntries(entries, connection.entryTokenBudget, cited);
       await perform(
         'reshape',

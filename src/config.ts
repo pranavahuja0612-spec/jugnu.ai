@@ -5,7 +5,7 @@ import type { FirebaseOptions } from 'firebase/app';
  * src/services/connections.test.ts fails if one appears.
  */
 export const FREE_MODELS = {
-  Gemini: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
+  Gemini: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
   Groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
   OpenRouter: ['z-ai/glm-5.3:free', 'openrouter/free'],
 } as const;

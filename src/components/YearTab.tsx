@@ -95,7 +95,7 @@ export function YearTab({ workspace }: { workspace: Workspace }) {
           >
             <Upload aria-hidden="true" size={36} className="text-amber" />
             <span className="text-xl font-bold text-cream">Drop files here or choose files</span>
-            <span className="text-lg text-muted">{ACCEPTED_EXTENSIONS.join(', ')}. Up to 2 MB each.</span>
+            <span className="text-lg text-muted">{ACCEPTED_EXTENSIONS.join(', ')}. Up to 15 MB each.</span>
             <input
               type="file"
               multiple

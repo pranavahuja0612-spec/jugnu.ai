@@ -1,27 +1,37 @@
-import { DEMO_ANSWERS, DEMO_REFLECTIONS } from '../data/demoResults';
+import { DEMO_ANSWERS, DEMO_REFLECTIONS, STARTER_QUESTIONS } from '../data/demoResults';
 import { identifySample } from '../data/samples';
 import { LIFE_AREAS, type ActionType, type Entry, type Insight, type LifeArea, type Story } from '../types';
 import { formatDate, monthKey } from '../utils/dates';
 import { AREA_LABEL, countLabel } from '../utils/labels';
-import { DRAIN_TERMS, LIFT_TERMS } from '../utils/lexicon';
+import { analyseText, isStopWord, splitWords, stemWord, type Concept } from '../utils/lexicon';
+import { createSearchIndex } from '../utils/semanticSearch';
 import type { AnswerDraft, EvidenceRef, InsightDraft, PlanDraft, ReflectionDraft, ReshapeDraft } from './schemas';
 
+const BLIND_SPOT_QUESTION = STARTER_QUESTIONS[2];
+
 /**
- * Works without Gemini. Samples use hand-written results. Anything else gets simple
- * counting and keyword matching over the user's real entries, so nothing is made up.
+ * Works without a live model. Samples use hand-written results. Anything else gets counting and
+ * TF-IDF search over the user's real entries, so nothing is made up.
  */
-const TURNING_TERMS = /\b(quit|left|joined|started|ended|moved|launched|finally|first|lost|new job|married|graduated)\b/i;
 const TEAM_TERMS = /\b(team|we|our|sprint|retro)\b/i;
-const STOP_WORDS = new Set(
-  'about after again also been before could does from have into just like many more most much over should some than that their them then there these they this what when where which while will with would your year month months'.split(
-    ' ',
-  ),
+/** Hits scoring below this share of the best hit are too weak to show. */
+const MIN_RELATIVE_SCORE = 0.35;
+const CONCEPT_QUERY = { strain: 'exhausted stress late', lift: 'laughed proud calm', change: 'quit started moved' };
+/** Ideas with their own findings, so their words are not themes as well. */
+const MOOD_CONCEPTS = new Set<Concept>(['strain', 'lift', 'change']);
+/** Common diary words that say little as a theme. */
+const GENERIC_WORDS = new Set(
+  (
+    'well better last next first second long short little lots today tomorrow yesterday morning evening night days hours work felt feel take ' +
+    'took came come want need think know talk told write almost never always around until three four five half full monday tuesday ' +
+    'wednesday thursday friday saturday sunday weekend another other'
+  ).split(' '),
 );
 const CURATED = [...DEMO_REFLECTIONS.rich.insights, ...DEMO_REFLECTIONS.thin.insights];
 
 const refs = (entries: Entry[], limit = 4): EvidenceRef[] =>
   entries.slice(0, limit).map((entry) => ({ entryId: entry.id, quote: entry.text }));
-const confidenceFor = (count: number) => (count >= 4 ? 'strong' : count >= 2 ? 'moderate' : 'thin');
+const confidenceFor = (count: number) => (count >= 3 ? 'strong' : count >= 2 ? 'moderate' : 'thin');
 const entryCount = (count: number) => countLabel(count, 'entry', 'entries');
 
 function groupByArea(entries: Entry[]) {
@@ -30,34 +40,93 @@ function groupByArea(entries: Entry[]) {
   );
 }
 
+interface Theme {
+  label: string;
+  items: Set<Entry>;
+}
+
+/** Figures such as "hours worked: 168" repeat their label on every row, so labels are not themes. */
+const FIGURE_LABEL = /[\p{L}\p{M} ]+:\s*\d[\d.,]*/gu;
+
+function isThemeWord(word: string): boolean {
+  if (!/^[\p{L}\p{M}]{4,}$/u.test(word) || /(?:ing|ed|ly)$/.test(word)) return false;
+  if (isStopWord(word) || GENERIC_WORDS.has(word)) return false;
+  return !analyseText(word).concepts.some((concept) => MOOD_CONCEPTS.has(concept));
+}
+
+/** Up to two recurring words, ranked by TF-IDF weight, that point to mostly different entries. */
+function findThemes(entries: Entry[]): Theme[] {
+  const themes = new Map<string, Theme>();
+  for (const entry of entries) {
+    for (const word of new Set(splitWords(entry.text.replace(FIGURE_LABEL, ' ')).filter(isThemeWord))) {
+      const stem = stemWord(word);
+      const theme = themes.get(stem) ?? { label: word.charAt(0).toUpperCase() + word.slice(1), items: new Set<Entry>() };
+      theme.items.add(entry);
+      themes.set(stem, theme);
+    }
+  }
+  const weight = ({ items }: Theme) => items.size * Math.log((entries.length + 1) / items.size);
+  const [first, ...others] = [...themes.values()].filter(({ items }) => items.size >= 2).sort((a, b) => weight(b) - weight(a));
+  if (!first) return [];
+  const second = others.find(({ items }) => [...items].filter((entry) => first.items.has(entry)).length * 2 <= items.size);
+  return second ? [first, second] : [first];
+}
+
+function recurringInsight(subject: string, finding: string, area: LifeArea, items: Entry[]): InsightDraft {
+  return {
+    kind: 'pattern',
+    title: `${subject} ${items.length >= 3 ? 'keeps coming up' : 'comes up more than once'}`,
+    finding,
+    lifeArea: area,
+    confidence: confidenceFor(items.length),
+    evidence: refs(items),
+  };
+}
+
+function themeInsights(entries: Entry[]): InsightDraft[] {
+  const total = entryCount(entries.length);
+  const words = findThemes(entries).map(({ label, items }) => {
+    const area = groupByArea([...items])[0]?.area ?? 'growth';
+    return recurringInsight(`“${label}”`, `It appears in ${items.size} of ${total}.`, area, [...items]);
+  });
+  const areas = groupByArea(entries)
+    .filter(({ items }) => items.length >= 2)
+    .map(({ area, items }) =>
+      recurringInsight(AREA_LABEL[area], `${AREA_LABEL[area]} is the main theme in ${items.length} of ${total}.`, area, items),
+    );
+  return [...words, ...areas].slice(0, 2);
+}
+
 function countedInsights(entries: Entry[]): InsightDraft[] {
   const total = entries.length;
+  const index = createSearchIndex(entries);
+  const related = (concept: keyof typeof CONCEPT_QUERY) =>
+    index.search(CONCEPT_QUERY[concept], total).map((hit) => hit.entry);
   const groups = groupByArea(entries);
-  const insights = groups
-    .slice(0, 2)
-    .filter(({ items }) => items.length >= 2)
-    .map(
-      ({ area, items }): InsightDraft => ({
-        kind: 'pattern',
-        title: `${AREA_LABEL[area]} keeps coming up`,
-        finding: `${AREA_LABEL[area]} is the main theme in ${items.length} of ${entryCount(total)}.`,
-        lifeArea: area,
-        confidence: confidenceFor(items.length),
-        evidence: refs(items),
-      }),
-    );
-  const hard = entries.filter((entry) => DRAIN_TERMS.test(entry.text));
-  if (hard.length > 0) {
+  const insights = themeInsights(entries);
+  const heavy = related('strain');
+  if (heavy.length > 0) {
     insights.push({
       kind: 'pattern',
-      title: 'Some stretches read as heavy',
-      finding: `Strain, delay, or loss comes up in ${hard.length} of ${entryCount(total)}.`,
+      title: heavy.length === 1 ? 'One entry reads as heavy' : 'Some stretches read as heavy',
+      finding: `Wording close to strain, delay, or loss comes up in ${heavy.length} of ${entryCount(total)}.`,
       lifeArea: 'rest',
-      confidence: confidenceFor(hard.length),
-      evidence: refs(hard),
+      confidence: confidenceFor(heavy.length),
+      evidence: refs(heavy),
     });
   }
-  for (const entry of entries.filter((item) => TURNING_TERMS.test(item.text)).slice(0, 2)) {
+  const light = related('lift');
+  if (light.length > 0) {
+    insights.push({
+      kind: 'pattern',
+      title: light.length === 1 ? 'One entry reads as lighter' : 'Some moments read as lighter',
+      finding: `Wording close to joy, calm, or pride comes up in ${light.length} of ${entryCount(total)}.`,
+      lifeArea: 'joy',
+      confidence: confidenceFor(light.length),
+      evidence: refs(light),
+    });
+  }
+  for (const entry of related('change').slice(0, 2)) {
     insights.push({
       kind: 'turning_point',
       title: `${entry.date ? formatDate(entry.date) : 'One undated entry'} may mark a change`,
@@ -86,7 +155,10 @@ function countedAdmissions(entries: Entry[]): ReflectionDraft['admissions'] {
   const months = new Set(entries.map((entry) => monthKey(entry.date)).filter(Boolean)).size;
   const undated = entries.filter((entry) => !entry.date).length;
   const admissions = [
-    { gap: 'What caused any of this. Demo mode only counts themes and keywords', wouldHelp: 'A live Gemini reading' },
+    {
+      gap: 'What caused any of this. Demo mode finds related entries by word similarity and does not explain why',
+      wouldHelp: 'A live AI reading',
+    },
   ];
   if (total < 8) {
     admissions.push({ gap: `A whole year, from only ${entryCount(total)}`, wouldHelp: 'One line for each month you remember' });
@@ -103,19 +175,22 @@ export function demoReflection(entries: Entry[]): ReflectionDraft {
   return sample ? DEMO_REFLECTIONS[sample] : { insights: countedInsights(entries), admissions: countedAdmissions(entries) };
 }
 
-function findMatches(question: string, entries: Entry[]): { topic: string; matches: Entry[] } {
-  if (/drain|tired|hard|worst|stress|burn|struggl|difficult/i.test(question)) {
-    return { topic: 'mentioning strain, delay, or loss', matches: entries.filter((entry) => DRAIN_TERMS.test(entry.text)) };
-  }
-  if (/lift|happ|best|joy|mood|energ|proud|enjoy/i.test(question)) {
-    return { topic: 'with a lighter tone', matches: entries.filter((entry) => LIFT_TERMS.test(entry.text)) };
-  }
-  const words = (question.toLowerCase().match(/\p{L}{4,}/gu) ?? [])
-    .filter((word) => !STOP_WORDS.has(word))
-    .map((word) => word.replace(/(ing|ed|s)$/, ''));
+/** Entries close to the question, best first, without the weak tail. */
+function findRelated(question: string, entries: Entry[]) {
+  const hits = createSearchIndex(entries).search(question, entries.length);
+  const cutoff = (hits[0]?.score ?? 0) * MIN_RELATIVE_SCORE;
+  return hits.filter((hit) => hit.score >= cutoff);
+}
+
+/** "What am I not seeing?" has no topic to search for, so it is answered from the reflection. */
+function blindSpotAnswer(entries: Entry[]): AnswerDraft {
+  const { insights, admissions } = demoReflection(entries);
+  const blindSpots = insights.filter((insight) => insight.kind === 'blind_spot');
   return {
-    topic: 'with words from your question',
-    matches: entries.filter((entry) => words.some((word) => entry.text.toLowerCase().includes(word))),
+    headline: blindSpots[0]?.title ?? 'There isn’t enough here to point to a blind spot.',
+    confidence: 'thin',
+    points: blindSpots.map(({ title, finding, evidence }) => ({ label: title, detail: finding, evidence })),
+    missing: admissions.map((admission) => admission.gap),
   };
 }
 
@@ -123,32 +198,38 @@ export function demoAnswer(question: string, entries: Entry[]): AnswerDraft {
   const curated = DEMO_ANSWERS[question];
   if (curated && identifySample(entries) === 'rich') return curated;
 
-  const { topic, matches } = findMatches(question, entries);
-  if (matches.length === 0) {
+  if (question === BLIND_SPOT_QUESTION) return blindSpotAnswer(entries);
+
+  const hits = findRelated(question, entries);
+  if (hits.length === 0) {
     return {
       headline: 'Your entries don’t answer this yet.',
       confidence: 'thin',
       points: [],
-      missing: ['No entry uses words close to your question. Name a person, project, or month, or add a note about it.'],
+      missing: ['No entry comes close to the words or dates in your question. Name a person, project, or month, or add a note about it.'],
     };
   }
-  const byMonth = new Map<string, Entry[]>();
-  for (const entry of matches) {
+  const byMonth = new Map<string, { items: Entry[]; relevance: number }>();
+  for (const { entry, score } of hits) {
     const month = monthKey(entry.date) ?? '';
-    byMonth.set(month, [...(byMonth.get(month) ?? []), entry]);
+    const group = byMonth.get(month) ?? { items: [], relevance: 0 };
+    group.items.push(entry);
+    group.relevance += score;
+    byMonth.set(month, group);
   }
   return {
-    headline: `I found ${matches.length} of ${entryCount(entries.length)} ${topic}.`,
-    confidence: matches.length >= 4 ? 'moderate' : 'thin',
+    headline: `${hits.length} of ${entryCount(entries.length)} ${hits.length === 1 ? 'looks' : 'look'} related to your question.`,
+    // Similar words show where to look, not an answer, so this never claims to be strong.
+    confidence: hits.length >= 2 ? 'moderate' : 'thin',
     points: [...byMonth]
-      .sort((a, b) => b[1].length - a[1].length)
+      .sort((a, b) => b[1].relevance - a[1].relevance)
       .slice(0, 4)
-      .map(([month, items]) => ({
+      .map(([month, { items }]) => ({
         label: formatDate(month || null),
-        detail: `${entryCount(items.length)} from this time.`,
+        detail: `${countLabel(items.length, 'related entry', 'related entries')} from this time.`,
         evidence: refs(items, 3),
       })),
-    missing: ['This is a keyword match. It shows where to look, not why it happened.'],
+    missing: ['Demo mode finds related entries by word similarity. It shows where to look, not why it happened.'],
   };
 }
 
@@ -188,7 +269,7 @@ export function demoPlan(insights: Insight[]): PlanDraft {
       }
       const curated = CURATED.find((item) => item.title === insight.title);
       if (curated) return { ...curated.plan, insightId };
-      const strained = insight.kind === 'pattern' && insight.evidence.some((item) => DRAIN_TERMS.test(item.quote));
+      const strained = insight.kind === 'pattern' && insight.evidence.some((item) => analyseText(item.quote).concepts.includes('strain'));
       const type = strained ? 'stop' : PLAN_TYPE[insight.kind];
       return {
         type,

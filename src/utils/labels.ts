@@ -22,6 +22,7 @@ export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
   refused: 'did not accept the request.',
   'no-credit': 'says this key has no credit left.',
   'rate-limit': 'has reached its free limit for now. Try again in a minute.',
+  'too-fast': 'is taking a short pause after many requests. Try again in a minute.',
   offline: 'could not be reached. Try again in a minute.',
   'bad-response': 'sent back something unreadable. Try again.',
 };

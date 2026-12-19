@@ -58,9 +58,9 @@ describe('checkFile', () => {
     expect(checkFile('Year.CSV', MAX_FILE_BYTES)).toBeNull();
   });
 
-  it('rejects unsupported types and files over 2 MB', () => {
+  it('rejects unsupported types and files over 15 MB', () => {
     expect(checkFile('photo.png', 10)).toContain('not supported');
-    expect(checkFile('year.txt', MAX_FILE_BYTES + 1)).toContain('over 2 MB');
+    expect(checkFile('year.txt', MAX_FILE_BYTES + 1)).toContain('over 15 MB');
   });
 });
 

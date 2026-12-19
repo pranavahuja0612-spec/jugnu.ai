@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import { STARTER_QUESTIONS } from './data/demoResults';
+import type { Connection } from './services/connections';
+import './test/setup';
+
+// Every model call is refused, so the app uses its labelled demo results and never reaches the network.
+vi.mock('./services/connections', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./services/connections')>()),
+  connectionFor: (): Connection => ({
+    provider: 'Gemini',
+    routes: [{ model: 'test', generate: () => Promise.reject(Object.assign(new Error('off'), { status: 401 })) }],
+    entryTokenBudget: 30_000,
+  }),
+}));
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const STEPS = ['Step 1: Your Year', 'Step 2: Reflection', 'Step 3: Ask & Reshape', 'Step 4: Plan', 'Step 5: Story'] as const;
+type StepName = (typeof STEPS)[number];
+const STEP_HEADINGS: Record<StepName, string> = {
+  'Step 1: Your Year': 'Bring your year',
+  'Step 2: Reflection': 'What your year shows',
+  'Step 3: Ask & Reshape': 'Ask, or push back',
+  'Step 4: Plan': 'A plan you can keep',
+  'Step 5: Story': 'Your story, safe to share',
+};
+const EXPORTS = ['Copy', 'Download .txt', 'Download .md', 'Print'];
+const SHOPS_INSIGHT = 'Shops came through people, not features';
+
+const startApp = () => {
+  const user = userEvent.setup();
+  render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+  return user;
+};
+const button = (name: string) => screen.getByRole('button', { name });
+const step = (name: StepName) => screen.getByRole('tab', { name });
+
+async function openStep(user: UserEvent, name: StepName) {
+  await user.click(step(name));
+  await screen.findByRole('heading', { level: 2, name: STEP_HEADINGS[name] });
+}
+
+async function refreshStory(user: UserEvent) {
+  await user.click(button('Refresh Story'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Refresh Story' })).not.toBeInTheDocument());
+}
+
+describe('Story privacy', () => {
+  it('leaves locked entries out, then blocks sharing until the story is refreshed after a new lock', async () => {
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    expect(button('Private, entry E4')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Private, entry E6')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(button('Mark private, entry E5'));
+    expect(button('Private, entry E5')).toHaveAttribute('aria-pressed', 'true');
+
+    await openStep(user, 'Step 5: Story');
+    const story = await screen.findByRole('article');
+    // Three locked entries, and the three insights that quote them.
+    expect(screen.getByText('Privacy Check: 6 private items excluded')).toBeVisible();
+    expect(screen.getByText(/3 locked entries and 3 insights/)).toBeVisible();
+    expect(story).not.toHaveTextContent(/burnout|doctor|anxiety|bluebird|1,?40,?000|45,?000|lake/i);
+    expect(story).toHaveTextContent('The July cut');
+    EXPORTS.forEach((name) => expect(button(name)).toBeEnabled());
+
+    await openStep(user, 'Step 2: Reflection');
+    await user.click(button('Mark private: In July, you cut instead of adding'));
+    expect(button('Unlock: In July, you cut instead of adding')).toHaveAttribute('aria-pressed', 'true');
+    await openStep(user, 'Step 5: Story');
+    EXPORTS.forEach((name) => expect(button(name)).toBeDisabled());
+
+    await refreshStory(user);
+    EXPORTS.forEach((name) => expect(button(name)).toBeEnabled());
+    expect(screen.getByRole('article')).not.toHaveTextContent(/July cut|nine features/i);
+  });
+});
+
+describe('Challenging an insight', () => {
+  it('carries the reshaped version into the Reflection, the Plan, and the refreshed Story', async () => {
+    const user = startApp();
+    const note = 'Shops stayed because I phoned every owner back';
+    await user.click(button('Try Rich Year'));
+    await openStep(user, 'Step 5: Story');
+    expect(await screen.findByRole('article')).toHaveTextContent('Ten shops, mostly by word of mouth');
+    await openStep(user, 'Step 4: Plan');
+    expect(screen.getByText('Start asking every happy shop for one introduction')).toBeVisible();
+
+    await openStep(user, 'Step 2: Reflection');
+    await user.click(button(`Challenge this: ${SHOPS_INSIGHT}`));
+    expect(screen.getByRole('combobox', { name: 'Which conclusion?' })).toHaveDisplayValue(SHOPS_INSIGHT);
+    const noteField = screen.getByRole('textbox', { name: 'What is wrong or missing?' });
+    expect(noteField).toHaveFocus();
+    await user.type(noteField, note);
+    await user.click(button('Reshape this conclusion'));
+    expect(await screen.findByText('Reshaped by you')).toBeVisible();
+
+    await user.click(button('Back to the insights'));
+    const card = await screen.findByRole('article', { name: note });
+    expect(within(card).getByText('Reshaped by you')).toBeVisible();
+
+    await openStep(user, 'Step 4: Plan');
+    expect(await screen.findByText(`Act on your version: ${note}`)).toBeVisible();
+    expect(screen.queryByText('Start asking every happy shop for one introduction')).not.toBeInTheDocument();
+
+    await openStep(user, 'Step 5: Story');
+    expect(button('Copy')).toBeDisabled();
+    await refreshStory(user);
+    expect(screen.getByRole('article')).toHaveTextContent(note);
+    expect(screen.getByRole('article')).not.toHaveTextContent('Ten shops, mostly by word of mouth');
+  });
+});
+
+describe('Thin evidence', () => {
+  it('admits what the entries cannot show and rates every insight as thin', async () => {
+    const user = startApp();
+    await user.click(button('Try Thin Evidence'));
+    await openStep(user, 'Step 2: Reflection');
+
+    const admission = screen.getByRole('region', { name: 'Plain admission: where evidence is thin' });
+    expect(within(admission).getAllByRole('listitem').length).toBeGreaterThan(0);
+    const insights = screen.getAllByRole('article');
+    insights.forEach((insight) => expect(within(insight).getByText('Thin evidence')).toBeVisible());
+    expect(screen.queryByText('Strong evidence')).not.toBeInTheDocument();
+  });
+});
+
+describe('Asking a question', () => {
+  it('answers a starter question with quotes from the entries', async () => {
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    await openStep(user, 'Step 3: Ask & Reshape');
+    await user.click(button(STARTER_QUESTIONS[0]));
+
+    const answer = await screen.findByRole('article');
+    expect(answer).toHaveTextContent(STARTER_QUESTIONS[0]);
+    expect(within(answer).getByText('Sleeping five hours. Snapped at Papa over nothing.')).toBeVisible();
+    expect(answer).toHaveTextContent('entry E3');
+    expect(within(answer).getByText('Demo result')).toBeVisible();
+  });
+});
+
+describe('Empty state', () => {
+  it('offers the samples when Reflection is opened without data', async () => {
+    const user = startApp();
+    await user.click(step('Step 2: Reflection'));
+    expect(screen.getByRole('heading', { name: 'Nothing to light up yet' })).toBeVisible();
+    expect(button('Try Thin Evidence')).toBeVisible();
+    await user.click(button('Try Rich Year'));
+    expect(await screen.findByRole('heading', { name: 'What your year shows' })).toBeVisible();
+  });
+});
+
+describe('Accessibility', () => {
+  it('puts the skip link first in the tab order, pointing at the main content', async () => {
+    const user = startApp();
+    expect(document.body).toHaveFocus();
+    await user.tab();
+    const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
+    expect(skipLink).toHaveFocus();
+    expect(skipLink).toHaveAttribute('href', '#main-content');
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('links every step tab to the panel and labels the panel by the open step', () => {
+    startApp();
+    const tabs = within(screen.getByRole('tablist', { name: 'Steps' })).getAllByRole('tab');
+    const panel = screen.getByRole('tabpanel', { name: 'Step 1: Your Year' });
+    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(STEPS);
+    tabs.forEach((tab) => expect(tab).toHaveAttribute('aria-controls', panel.id));
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+  });
+
+  it('moves focus with arrow keys, Home, and End, and opens a step only on Enter or Space', async () => {
+    const user = startApp();
+    const [first, second, , fourth, last] = STEPS;
+    step(first).focus();
+    const moves: [string, StepName][] = [
+      ['{ArrowRight}', second],
+      ['{End}', last],
+      ['{ArrowRight}', first],
+      ['{ArrowLeft}', last],
+      ['{ArrowLeft}', fourth],
+      ['{Home}', first],
+      ['{ArrowRight}', second],
+    ];
+    for (const [key, expected] of moves) {
+      await user.keyboard(key);
+      expect(step(expected)).toHaveFocus();
+      expect(step(first)).toHaveAttribute('aria-selected', 'true');
+    }
+
+    await user.keyboard('{Enter}');
+    expect(step(second)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: second })).toBeVisible();
+    await user.keyboard('{End} ');
+    expect(step(last)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps focus on a used tab, and moves it to the heading when the used button has gone', async () => {
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    await openStep(user, 'Step 2: Reflection');
+    expect(step('Step 2: Reflection')).toHaveFocus();
+
+    await user.click(button('Make a plan'));
+    const heading = await screen.findByRole('heading', { name: 'A plan you can keep' });
+    await waitFor(() => expect(heading).toHaveFocus());
+
+    await openStep(user, 'Step 1: Your Year');
+    expect(step('Step 1: Your Year')).toHaveFocus();
+  });
+
+  it('gives every button on every step an accessible name', async () => {
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    for (const name of STEPS) {
+      await openStep(user, name);
+      screen.getAllByRole('button').forEach((item) => expect(item).toHaveAccessibleName());
+    }
+  });
+});
