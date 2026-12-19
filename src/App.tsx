@@ -70,7 +70,8 @@ function CurrentTab({ workspace }: { workspace: Workspace }) {
 
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, isLive, sessionKey, actions } = workspace;
+  const { tab, busy, notice, isLive, reflection, sessionKey, actions } = workspace;
+  const showsLive = isLive && reflection?.provenance.source !== 'demo';
   const [isKeyOpen, setIsKeyOpen] = useState(false);
   const currentTask = busy[0];
 
@@ -85,8 +86,8 @@ export function App() {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <span className={`border-2 px-3 py-2 text-base font-bold ${isLive ? 'border-amber text-amber' : 'border-line text-cream'}`}>
-            {isLive ? 'Live Gemini' : 'Demo mode'}
+          <span className={`border-2 px-3 py-2 text-base font-bold ${showsLive ? 'border-amber text-amber' : 'border-line text-cream'}`}>
+            {showsLive ? 'Live Gemini' : 'Demo mode'}
           </span>
           <Button size="small" onClick={() => setIsKeyOpen(true)}>
             {sessionKey ? 'Change key' : 'Connect Gemini'}

@@ -34,13 +34,16 @@
 - Accounts, saved history, database, PDF and image uploads, calendar sign-in, public share links, charts
 
 ## 30-Minute Warm-up Sprint (current)
-- [ ] 0-3 min: install tools, confirm Gemini model name
-- [ ] 3-9 min: parsing, quote lookup, confidence cap, privacy filter
-- [ ] 9-13 min: Gemini connection, caching, retry, demo fallback
-- [ ] 13-21 min: five tabs and Jugnu mascot
-- [ ] 21-25 min: unit tests, production build, full click-through
-- [ ] 25-27 min: Git checkpoint and local preview
+- [x] 0-3 min: install tools, confirm Gemini model name
+- [x] 3-9 min: parsing, quote lookup, confidence cap, privacy filter
+- [x] 9-13 min: Gemini connection, caching, retry, demo fallback
+- [x] 13-21 min: five tabs and Jugnu mascot
+- [x] 21-25 min: unit tests, production build, full click-through
+- [x] 25-27 min: Git checkpoint and local preview
 - [ ] 27-30 min: user test, publish, submit
+
+- [ ] BLOCKED: live Gemini. The key has no credit (error 402). Top up or use another key.
+- [ ] Hosted Gemini: register the web app, turn on Firebase AI Logic, fill in `src/config.ts`, deploy
 
 ## Main Round Expansion (queued, do not build yet)
 - [ ] Night Garden map: 6 areas (people, work, rest, money, joy, growth) lit by how much evidence each has. Entries and insights already carry a `lifeArea` tag for this.
@@ -55,10 +58,10 @@
 - [x] Screen plan approved by the user
 
 ## Phase 2 (0:20-0:45): Local clickable prototype
-- [ ] Vite + React + Tailwind app running locally
-- [ ] Structured result cards built, including "Missing Info"
-- [ ] Realistic mock data behind a mock toggle
-- [ ] 2 "Try Sample" buttons working: one standard, one tricky edge case
+- [x] Vite + React + Tailwind app running locally
+- [x] Structured result cards built, including "Missing Info"
+- [x] Realistic mock data behind a mock toggle
+- [x] 2 "Try Sample" buttons working: one standard, one tricky edge case
 - [ ] Git checkpoint
 
 ## Phase 3 (0:45-0:55): First live deploy

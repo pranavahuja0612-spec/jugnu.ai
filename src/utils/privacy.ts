@@ -9,6 +9,8 @@ export interface PrivacyView {
   /** Entries that must never appear in shared text. */
   blockedEntries: Entry[];
   openEntries: Entry[];
+  /** True when text gives away something private. */
+  leaks: (text: string) => boolean;
   excludedEntries: number;
   excludedInsights: number;
   excludedTotal: number;
@@ -21,12 +23,15 @@ function phrases(text: string): string[] {
   return words.slice(PHRASE_WORDS - 1).map((_, index) => words.slice(index, index + PHRASE_WORDS).join(' '));
 }
 
-/** Amounts, sensitive words, and mid-sentence names that could identify a private entry. */
+/** Capitalised words in the middle of a sentence, which are usually names. */
+const findNames = (text: string) =>
+  [...text.matchAll(/[\p{Ll},]\s+(\p{Lu}\p{L}{3,})/gu)].map((match) => (match[1] ?? '').toLowerCase());
+
+/** Amounts, sensitive words, and names that could identify a private entry. */
 function markers(text: string): string[] {
   const amounts = (text.match(/\d[\d,.]*\d/g) ?? []).map((n) => n.replace(/[,.]/g, '')).filter((n) => n.length >= 4);
   const sensitive = text.match(SENSITIVE_TERMS) ?? [];
-  const names = [...text.matchAll(/[\p{Ll},]\s+(\p{Lu}\p{L}{3,})/gu)].map((match) => match[1] ?? '');
-  return [...amounts, ...sensitive, ...names].map((marker) => marker.toLowerCase());
+  return [...amounts, ...sensitive.map((word) => word.toLowerCase()), ...findNames(text)];
 }
 
 /** Builds a check that spots private wording which appears nowhere in the open entries. */
@@ -58,12 +63,16 @@ export function getPrivacyView(entries: Entry[], insights: Insight[]): PrivacyVi
   }
   const blockedEntries = entries.filter((entry) => blockedIds.has(entry.id));
   const openEntries = entries.filter((entry) => !blockedIds.has(entry.id));
-  const leaks = createLeakCheck(blockedEntries, openEntries);
+  // Locking "Meera and Papa..." makes those names private everywhere, not just on that card.
+  const lockedTitles = new Set(insights.filter((insight) => insight.isPrivate).flatMap((insight) => toWords(insight.title)));
+  const lockedNames = new Set(blockedEntries.flatMap((entry) => findNames(entry.text)).filter((name) => lockedTitles.has(name)));
+  const echoesEntry = createLeakCheck(blockedEntries, openEntries);
+  const leaks = (text: string) => echoesEntry(text) || toWords(text).some((word) => lockedNames.has(word));
   const shareableInsights = insights.filter(
     (insight) =>
       !insight.isPrivate &&
       !insight.evidence.some((item) => blockedIds.has(item.entryId)) &&
-      !leaks(`${insight.title}. ${insight.finding}. ${insight.userNote ?? ''}`),
+      !leaks([insight.title, insight.finding, insight.userNote ?? '', ...insight.evidence.map((item) => item.quote)].join('. ')),
   );
   const excludedInsights = insights.length - shareableInsights.length;
   return {
@@ -71,6 +80,7 @@ export function getPrivacyView(entries: Entry[], insights: Insight[]): PrivacyVi
     shareableEntryCount: openEntries.length,
     blockedEntries,
     openEntries,
+    leaks,
     excludedEntries,
     excludedInsights,
     excludedTotal: excludedEntries + excludedInsights,
@@ -79,7 +89,7 @@ export function getPrivacyView(entries: Entry[], insights: Insight[]): PrivacyVi
 
 /** Last line of defence: removes any story text that still echoes a private entry. */
 export function scrubStory(story: Story, view: PrivacyView): Story {
-  const leaks = createLeakCheck(view.blockedEntries, view.openEntries);
+  const { leaks } = view;
   const allowedIds = new Set(view.shareableInsights.map((insight) => insight.id));
   const safe = (text: string, replacement: string) => (leaks(text) ? replacement : text);
   return {

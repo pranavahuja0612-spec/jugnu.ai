@@ -121,7 +121,9 @@ export function StoryTab({ workspace }: { workspace: Workspace }) {
         {!hasShareable && (
           <div className="space-y-6 border-2 border-line bg-surface p-8">
             <p className="text-2xl leading-relaxed text-cream">
-              Everything here is private, so there is nothing to share. Unlock an entry or insight to build a story.
+              {workspace.insights.length === 0
+              ? 'There are no insights to tell a story with yet. Add a few more notes and reflect again.'
+              : 'Everything here is private, so there is nothing to share. Unlock an entry or insight to build a story.'}
             </p>
             <Button variant="primary" onClick={() => actions.openTab('reflection')}>
               Go to reflection

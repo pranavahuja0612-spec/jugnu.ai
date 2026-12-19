@@ -84,7 +84,7 @@ export interface Story {
   closing: string;
 }
 
-export type FallbackReason = 'not-connected' | 'refused' | 'rate-limit' | 'offline' | 'bad-response';
+export type FallbackReason = 'not-connected' | 'refused' | 'no-credit' | 'rate-limit' | 'offline' | 'bad-response';
 
 /** Where a result came from, so the screen can always say so. */
 export interface Provenance {

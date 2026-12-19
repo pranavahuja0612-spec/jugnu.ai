@@ -37,6 +37,7 @@ function statusOf(error: unknown): number | null {
 function reasonFor(error: unknown): FallbackReason {
   const status = statusOf(error);
   if (status === 429) return 'rate-limit';
+  if (status === 402) return 'no-credit';
   if (status === 400 || status === 401 || status === 403) return 'refused';
   if (error instanceof z.ZodError || error instanceof SyntaxError) return 'bad-response';
   return 'offline';
