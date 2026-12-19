@@ -1,0 +1,93 @@
+import type { Entry, Insight, Story } from '../types';
+import { SENSITIVE_TERMS } from './lexicon';
+
+const PHRASE_WORDS = 4;
+
+export interface PrivacyView {
+  shareableInsights: Insight[];
+  shareableEntryCount: number;
+  /** Entries that must never appear in shared text. */
+  blockedEntries: Entry[];
+  openEntries: Entry[];
+  excludedEntries: number;
+  excludedInsights: number;
+  excludedTotal: number;
+}
+
+const toWords = (text: string) => text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+function phrases(text: string): string[] {
+  const words = toWords(text);
+  return words.slice(PHRASE_WORDS - 1).map((_, index) => words.slice(index, index + PHRASE_WORDS).join(' '));
+}
+
+/** Amounts, sensitive words, and mid-sentence names that could identify a private entry. */
+function markers(text: string): string[] {
+  const amounts = (text.match(/\d[\d,.]*\d/g) ?? []).map((n) => n.replace(/[,.]/g, '')).filter((n) => n.length >= 4);
+  const sensitive = text.match(SENSITIVE_TERMS) ?? [];
+  const names = [...text.matchAll(/[\p{Ll},]\s+(\p{Lu}\p{L}{3,})/gu)].map((match) => match[1] ?? '');
+  return [...amounts, ...sensitive, ...names].map((marker) => marker.toLowerCase());
+}
+
+/** Builds a check that spots private wording which appears nowhere in the open entries. */
+export function createLeakCheck(blocked: Entry[], open: Entry[]): (text: string) => boolean {
+  const openText = open.map((entry) => entry.text).join('\n');
+  const openPhrases = new Set(open.flatMap((entry) => phrases(entry.text)));
+  const openMarkers = new Set([...markers(openText), ...toWords(openText)]);
+  const privatePhrases = new Set(blocked.flatMap((entry) => phrases(entry.text)).filter((p) => !openPhrases.has(p)));
+  const privateMarkers = blocked.flatMap((entry) => markers(entry.text)).filter((m) => !openMarkers.has(m));
+
+  return (text) => {
+    const flat = ` ${toWords(text.replace(/(\d)[,.](?=\d)/g, '$1')).join(' ')} `;
+    return (
+      phrases(text).some((phrase) => privatePhrases.has(phrase)) ||
+      privateMarkers.some((marker) => flat.includes(` ${toWords(marker).join(' ')} `))
+    );
+  };
+}
+
+/**
+ * Decides what may be shared. Runs before anything is sent to the story request.
+ * Blocked: locked entries, entries behind a locked insight, and any insight that uses either.
+ */
+export function getPrivacyView(entries: Entry[], insights: Insight[]): PrivacyView {
+  const blockedIds = new Set(entries.filter((entry) => entry.isPrivate).map((entry) => entry.id));
+  const excludedEntries = blockedIds.size;
+  for (const insight of insights) {
+    if (insight.isPrivate) insight.evidence.forEach((item) => blockedIds.add(item.entryId));
+  }
+  const blockedEntries = entries.filter((entry) => blockedIds.has(entry.id));
+  const openEntries = entries.filter((entry) => !blockedIds.has(entry.id));
+  const leaks = createLeakCheck(blockedEntries, openEntries);
+  const shareableInsights = insights.filter(
+    (insight) =>
+      !insight.isPrivate &&
+      !insight.evidence.some((item) => blockedIds.has(item.entryId)) &&
+      !leaks(`${insight.title}. ${insight.finding}. ${insight.userNote ?? ''}`),
+  );
+  const excludedInsights = insights.length - shareableInsights.length;
+  return {
+    shareableInsights,
+    shareableEntryCount: openEntries.length,
+    blockedEntries,
+    openEntries,
+    excludedEntries,
+    excludedInsights,
+    excludedTotal: excludedEntries + excludedInsights,
+  };
+}
+
+/** Last line of defence: removes any story text that still echoes a private entry. */
+export function scrubStory(story: Story, view: PrivacyView): Story {
+  const leaks = createLeakCheck(view.blockedEntries, view.openEntries);
+  const allowedIds = new Set(view.shareableInsights.map((insight) => insight.id));
+  const safe = (text: string, replacement: string) => (leaks(text) ? replacement : text);
+  return {
+    title: safe(story.title, 'A Year in Honest Light'),
+    opening: safe(story.opening, ''),
+    chapters: story.chapters.filter(
+      (chapter) => allowedIds.has(chapter.insightId) && !leaks(`${chapter.heading}. ${chapter.body}`),
+    ),
+    closing: safe(story.closing, ''),
+  };
+}

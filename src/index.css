@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-night: #14191c;
+  --color-surface: #1e2529;
+  --color-raised: #2a3338;
+  --color-line: #77858d;
+  --color-cream: #f6ecd6;
+  --color-muted: #c3bfb0;
+  --color-amber: #ffb938;
+  --color-coral: #ff9d78;
+  --color-private: #a9cbe0;
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-sans: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-night);
+    color: var(--color-cream);
+  }
+  body {
+    overflow-wrap: break-word;
+  }
+  h1, h2, h3, h4, h5 {
+    text-wrap: balance;
+  }
+  q {
+    quotes: '“' '”';
+  }
+  :focus-visible {
+    outline: 4px solid var(--color-cream);
+    outline-offset: 3px;
+  }
+  .bg-cream :focus-visible {
+    outline-color: var(--color-night);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .jugnu-glow {
+    animation: glow 2.8s ease-in-out infinite;
+  }
+  @keyframes glow {
+    50% {
+      opacity: 0.6;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media print {
+  html {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-story {
+    border: 0;
+    background: white;
+    color: black;
+  }
+}

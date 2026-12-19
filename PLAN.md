@@ -1,0 +1,93 @@
+# PLAN.md: 3-Hour Live Sprint
+
+**Status: scope APPROVED. Building v1 in the 30-minute warm-up sprint. The same problem continues into the Main Round.**
+
+- **App name:** Jugnu (a firefly that lights up what your year really shows)
+
+- **Challenge:** Warm-up, "Year-in-Review Analyst"
+- **Problem statement (official, word for word):**
+  > Build a GenAI-powered assistant that turns a person's or team's year into honest, insight-rich reflection. Generative AI must be the engine that makes sense of whatever the user brings (journal notes, calendar exports, expense or activity CSVs, project logs, retrospectives), uncovering patterns, turning points, and blind spots, with every insight tied to specific evidence and a plain admission when the evidence is thin. Users should be able to ask anything about their year, such as 'which months drained me most, and why?', and challenge or reshape the conclusions. The assistant should convert its findings into a realistic plan for the year ahead and a shareable year-in-review story that leaves out anything the user marks private.
+- **Chosen app shape:** One-page workspace with 5 connected tabs: Your Year > Reflection > Ask & Reshape > Plan > Story
+- **One-sentence pitch:** Bring your messy year and get an honest review that proves every claim, admits what it can't know, and never shares what you lock.
+- **Live URL:** [LIVE URL]
+
+## Scope
+
+### Must-haves
+1. **Your Year:** upload (.csv, .txt, .md, .ics, .json) or paste, parsed into a clean list. Private lock on every entry and topic. 2 sample buttons.
+2. **Reflection:** Pattern, Turning Point, and Blind Spot cards with exact quotes, dates, and a Strong / Moderate / Thin badge. "Plain Admission" box. Lock and Challenge buttons on every card.
+3. **Ask & Reshape:** question box, 3 starter questions, structured answers with evidence. Challenged insights update and show "Reshaped by you".
+4. **Plan:** Start / Stop / Protect actions, each with a target quarter and a link to the insight behind it.
+5. **Story:** editorial story card. Copy, .txt, .md, and print. "Privacy Check: X private items excluded".
+
+### Trust rules, enforced by app code as well as the prompt
+- **Quotes:** the app looks up every quote by entry ID and shows the user's own words. Small punctuation differences never drop a card. A card that cites no real entry is not shown.
+- **Confidence:** a card backed by only one entry can never score above Thin.
+- **Privacy:** locked entries, and any insight that relies on one, are removed by code before the story request. Locked entries still inform the private Reflection, Ask, and Plan tabs.
+- **Staleness:** a new lock or reshape marks the Story out of date. Copy and download stay off until the Story is refreshed. The Plan rebuilds itself after a reshape.
+
+### Samples
+- **Rich Year:** solo founder, mixed journal, monthly expense/hours rows, and project logs. 2 sensitive items: burnout and income drop.
+- **Thin Evidence:** 4-entry team log that must trigger the "Plain Admission" box and Thin badges.
+
+### Cut
+- Accounts, saved history, database, PDF and image uploads, calendar sign-in, public share links, charts
+
+## 30-Minute Warm-up Sprint (current)
+- [ ] 0-3 min: install tools, confirm Gemini model name
+- [ ] 3-9 min: parsing, quote lookup, confidence cap, privacy filter
+- [ ] 9-13 min: Gemini connection, caching, retry, demo fallback
+- [ ] 13-21 min: five tabs and Jugnu mascot
+- [ ] 21-25 min: unit tests, production build, full click-through
+- [ ] 25-27 min: Git checkpoint and local preview
+- [ ] 27-30 min: user test, publish, submit
+
+## Main Round Expansion (queued, do not build yet)
+- [ ] Night Garden map: 6 areas (people, work, rest, money, joy, growth) lit by how much evidence each has. Entries and insights already carry a `lifeArea` tag for this.
+- [ ] Tap an area to filter its entries and insights
+
+# Main Round Phases
+
+## Phase 1 (0:00-0:20): Decode and lock scope
+- [x] Problem decoded in plain English: who it is for, what hurts, what judges want
+- [x] App shape and one-sentence pitch chosen
+- [x] Scope locked: must-haves listed, everything else cut
+- [x] Screen plan approved by the user
+
+## Phase 2 (0:20-0:45): Local clickable prototype
+- [ ] Vite + React + Tailwind app running locally
+- [ ] Structured result cards built, including "Missing Info"
+- [ ] Realistic mock data behind a mock toggle
+- [ ] 2 "Try Sample" buttons working: one standard, one tricky edge case
+- [ ] Git checkpoint
+
+## Phase 3 (0:45-0:55): First live deploy
+- [ ] Deployed to Firebase Hosting and live URL added above
+- [ ] Live site checked on a phone
+- [ ] Git checkpoint
+
+## Phase 4 (0:55-1:50): Live Gemini
+- [ ] Gemini API connected with a strict response schema
+- [ ] Live results fill the structured cards
+- [ ] Identical inputs cached
+- [ ] 429 retry and graceful fallback tested
+- [ ] Runtime system prompt saved in `PROMPTS.md`
+- [ ] Deploy v2 checked on the live URL
+- [ ] Git checkpoint
+
+## Phase 5 (1:50-2:35): Polish and stress test
+- [ ] High-contrast polish, readable from 5 feet away
+- [ ] Hostile inputs tested: empty, 2-word, gibberish, very long, broken files
+- [ ] Privacy leak test: lock the burnout and income items, then confirm neither appears in the story, copy, or downloads
+- [ ] Reshape test: challenge an insight, then confirm the Plan and Story both change
+- [ ] Every button works
+- [ ] Git checkpoint
+- [ ] FEATURE FREEZE at 2:35: bug fixes only from here
+
+## Phase 6 (2:35-2:50): Ship and submit
+- [ ] Final deploy checked on laptop and phone
+- [ ] Judge-ready `README.md` with a Prompt Architecture section
+- [ ] Checked for secrets, then pushed to public GitHub
+- [ ] Submitted early, by 2:50
+
+**2:50-3:00 is emergency buffer. Plan no work here.**
