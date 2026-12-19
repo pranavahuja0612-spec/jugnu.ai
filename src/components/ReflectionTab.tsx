@@ -35,6 +35,7 @@ function EvidenceGroups({ workspace }: { workspace: Workspace }) {
               privateIds={privateIds}
               onLock={actions.toggleInsight}
               onChallenge={actions.challenge}
+              onShareNote={actions.toggleNoteShare}
             />
           ))}
         </div>

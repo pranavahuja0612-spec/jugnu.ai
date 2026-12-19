@@ -43,6 +43,8 @@ export interface Insight {
   isPrivate: boolean;
   /** Set when the user challenged this insight. */
   userNote: string | null;
+  /** A reshaped insight stays out of the Story until the user ticks "OK to share". */
+  isNoteShared?: boolean;
 }
 
 export interface Admission {

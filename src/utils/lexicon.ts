@@ -2,7 +2,7 @@ import { LIFE_AREAS, type LifeArea } from '../types';
 
 /** Words that are often private. Used to suggest a lock and to catch leaks. */
 export const SENSITIVE_TERMS =
-  /\b(burn(?:ed|t)?[- ]?out|anxiety|depress\w*|therap(?:y|ist)|doctor|hospital|diagnos\w*|medication|miscarriage|divorce|breakup|debt|salary|income|fired|laid off|lawsuit|panic attacks?|addiction|funeral|died)\b/gi;
+  /\b(burn(?:ed|t)?[- ]?out|anxiety|depress\w*|therap(?:y|ist)|doctor|hospital|diagnos\w*|medication|miscarriage|divorc\w*|breakup|debt|salary|income|fired|laid off|lawsuit|panic attacks?|addiction|funeral|died)\b/gi;
 
 const AREA_TERMS: Record<LifeArea, RegExp> = {
   work: /\b(hours worked|work\w*|ship\w*|launch\w*|project\w*|clients?|releases?|testing|sprint\w*|meetings?|products?|customers?|features?|bugs?|deadline\w*|demo|kickoff|agency|shops?|laptop)\b/gi,

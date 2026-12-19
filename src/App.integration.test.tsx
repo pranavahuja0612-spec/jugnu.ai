@@ -10,12 +10,14 @@ import './test/setup';
 
 const refuse = () => Promise.reject(Object.assign(new Error('off'), { status: 401 }));
 /** Stands in for the model. By default every call is refused, so the app uses its labelled demo results. */
-const model = vi.hoisted(() => ({ generate: (): Promise<string> => Promise.reject(new Error('not set')) }));
+const model = vi.hoisted(() => ({
+  generate: (_request: { prompt: string }): Promise<string> => Promise.reject(new Error('not set')),
+}));
 vi.mock('./services/connections', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./services/connections')>()),
   connectionFor: (): Connection => ({
     provider: 'Gemini',
-    routes: [{ model: 'test', generate: () => model.generate() }],
+    routes: [{ model: 'test', generate: (request) => model.generate(request) }],
     entryTokenBudget: 30_000,
   }),
 }));
@@ -243,11 +245,65 @@ describe('Challenging an insight', () => {
     expect(await screen.findByText(`Act on your version: ${note}`)).toBeVisible();
     expect(screen.queryByText('Start asking every happy shop for one introduction')).not.toBeInTheDocument();
 
+    await openList(user);
+    await user.click(screen.getByRole('checkbox', { name: `OK to share: ${note}` }));
     await openStep(user, 'Step 5: Story');
     expect(button('Copy')).toBeDisabled();
     await refreshStory(user);
     expect(screen.getByRole('article')).toHaveTextContent(note);
     expect(screen.getByRole('article')).not.toHaveTextContent('Ten shops, mostly by word of mouth');
+  });
+});
+
+describe('A note on a reshaped insight', () => {
+  const note = 'The divorce is why the shops mattered so much';
+
+  it('never reaches the story request, title, chapters, copy, or downloads unless ticked', async () => {
+    const prompts: string[] = [];
+    const chapters = Array.from({ length: 12 }, (_, index) => ({
+      insightId: `I${index + 1}`, heading: `Chapter ${index + 1}`, body: 'I kept going.',
+    }));
+    // A model that lets the word slip into the title and a chapter, to prove the app removes it.
+    model.generate = ({ prompt }) => {
+      if (!prompt.startsWith('Write a shareable')) return refuse();
+      prompts.push(prompt);
+      const slipped = chapters.map((chapter, index) => (index ? chapter : { ...chapter, body: 'After the divorce I kept going.' }));
+      return Promise.resolve(JSON.stringify({ title: 'My divorce year', opening: 'A year.', chapters: slipped, closing: 'Onward.' }));
+    };
+    const blobs: Blob[] = [];
+    URL.createObjectURL = (blob) => `blob:${blobs.push(blob as Blob)}`;
+    URL.revokeObjectURL = () => {};
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await openList(user);
+    await user.click(button(`Challenge this: ${SHOPS_INSIGHT}`));
+    await user.type(screen.getByRole('textbox', { name: 'What is wrong or missing?' }), note);
+    await user.click(button('Reshape this conclusion'));
+    expect(await screen.findByText('Reshaped by you')).toBeVisible();
+
+    await openStep(user, 'Step 5: Story');
+    const story = await screen.findByRole('article');
+    expect(prompts.join()).not.toMatch(/divorc/i);
+    expect(story).toHaveTextContent('A Year in Honest Light');
+    expect(story).not.toHaveTextContent(/divorc/i);
+
+    await user.click(button('Copy'));
+    expect(await navigator.clipboard.readText()).not.toMatch(/divorc/i);
+    await user.click(button('Download .txt'));
+    await user.click(button('Download .md'));
+    expect(blobs).toHaveLength(2);
+    for (const blob of blobs) expect(await blob.text()).not.toMatch(/divorc/i);
+    click.mockRestore();
+
+    await openList(user);
+    const tick = screen.getByRole('checkbox', { name: /^OK to share/ });
+    expect(tick).not.toBeChecked();
+    await user.click(tick);
+    await openStep(user, 'Step 5: Story');
+    await refreshStory(user);
+    expect(prompts.at(-1)).toMatch(/divorce/);
   });
 });
 

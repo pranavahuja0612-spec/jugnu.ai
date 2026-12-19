@@ -10,13 +10,14 @@ interface InsightCardProps {
   privateIds: Set<string>;
   onLock: (id: string) => void;
   onChallenge: (id: string) => void;
+  onShareNote: (id: string) => void;
   /** Set only in the garden, where saying "this rings true" adds a firefly. */
   confirm?: { isConfirmed: boolean; onToggle: (id: string) => void };
 }
 
 /** One insight with its quotes. The garden and the list show the same card in slightly different words. */
-export function InsightCard({ insight, isShareable, privateIds, onLock, onChallenge, confirm }: InsightCardProps) {
-  const { id, title, finding, lifeArea, confidence, evidence, isPrivate, userNote } = insight;
+export function InsightCard({ insight, isShareable, privateIds, onLock, onChallenge, onShareNote, confirm }: InsightCardProps) {
+  const { id, title, finding, lifeArea, confidence, evidence, isPrivate, userNote, isNoteShared = false } = insight;
   const lockText = confirm ? 'Lock in Secret Jar' : 'Mark private';
   const challengeText = confirm ? 'Challenge / Reshape' : 'Challenge this';
   return (
@@ -39,7 +40,20 @@ export function InsightCard({ insight, isShareable, privateIds, onLock, onChalle
         <p className="mt-3 text-base text-muted">Life area: {AREA_LABEL[lifeArea]}</p>
       </div>
       <EvidenceList evidence={evidence} privateIds={privateIds} />
-      {!isPrivate && !isShareable && (
+      {userNote && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-lg font-bold">
+          <input
+            type="checkbox"
+            className="size-6 accent-amber"
+            checked={isNoteShared}
+            aria-label={`OK to share: ${title}`}
+            onChange={() => onShareNote(id)}
+          />
+          OK to share
+          <span className="font-normal text-muted">{isNoteShared ? 'Can appear in the Story.' : 'Kept out of the Story.'}</span>
+        </label>
+      )}
+      {!isPrivate && !isShareable && (!userNote || isNoteShared) && (
         <p className="text-base font-bold text-private">Stays out of the Story, because it draws on something private.</p>
       )}
       <div className="mt-auto flex flex-wrap gap-3">

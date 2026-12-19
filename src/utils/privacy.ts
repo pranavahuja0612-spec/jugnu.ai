@@ -34,8 +34,11 @@ function markers(text: string): string[] {
   return [...amounts, ...sensitive.map((word) => word.toLowerCase()), ...findNames(text)];
 }
 
+/** True while the user's own note on an insight has not been cleared for sharing. */
+export const holdsNote = (insight: Insight) => insight.userNote !== null && !insight.isNoteShared;
+
 /** Builds a check that spots private wording which appears nowhere in the open entries. */
-export function createLeakCheck(blocked: Entry[], open: Entry[]): (text: string) => boolean {
+export function createLeakCheck(blocked: { text: string }[], open: Entry[]): (text: string) => boolean {
   const openText = open.map((entry) => entry.text).join('\n');
   const openPhrases = new Set(open.flatMap((entry) => phrases(entry.text)));
   const openMarkers = new Set([...markers(openText), ...toWords(openText)]);
@@ -66,13 +69,16 @@ export function getPrivacyView(entries: Entry[], insights: Insight[]): PrivacyVi
   // Locking "Meera and Papa..." makes those names private everywhere, not just on that card.
   const lockedTitles = new Set(insights.filter((insight) => insight.isPrivate).flatMap((insight) => toWords(insight.title)));
   const lockedNames = new Set(blockedEntries.flatMap((entry) => findNames(entry.text)).filter((name) => lockedTitles.has(name)));
+  // Words that only appear in a note the user has not cleared are as private as a locked entry.
+  const heldNotes = insights.filter(holdsNote).map((insight) => ({ text: insight.userNote ?? '' }));
   // Built on first use, so toggling locks on a large year stays quick before any insights exist.
   let leakCheck: ((text: string) => boolean) | null = null;
-  const echoesEntry = (text: string) => (leakCheck ??= createLeakCheck(blockedEntries, openEntries))(text);
+  const echoesEntry = (text: string) => (leakCheck ??= createLeakCheck([...blockedEntries, ...heldNotes], openEntries))(text);
   const leaks = (text: string) => echoesEntry(text) || toWords(text).some((word) => lockedNames.has(word));
   const shareableInsights = insights.filter(
     (insight) =>
       !insight.isPrivate &&
+      !holdsNote(insight) &&
       !insight.evidence.some((item) => blockedIds.has(item.entryId)) &&
       !leaks([insight.title, insight.finding, insight.userNote ?? '', ...insight.evidence.map((item) => item.quote)].join('. ')),
   );

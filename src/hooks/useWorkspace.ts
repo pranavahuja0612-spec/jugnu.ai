@@ -327,6 +327,11 @@ export function useWorkspace() {
     [replaceInsight],
   );
 
+  const toggleNoteShare = useCallback(
+    (id: string) => replaceInsight(id, (insight) => ({ ...insight, isNoteShared: !insight.isNoteShared })),
+    [replaceInsight],
+  );
+
   const ask = useCallback(
     async (rawQuestion: string) => {
       const question = rawQuestion.trim();
@@ -373,7 +378,7 @@ export function useWorkspace() {
           const evidence = found.length > 0 ? found : insight.evidence;
           const confidence = capConfidence(data.confidence, evidence);
           const { title, finding } = data;
-          replaceInsight(insightId, (current) => ({ ...current, title, finding, evidence, confidence, userNote: note }));
+          replaceInsight(insightId, (current) => ({ ...current, title, finding, evidence, confidence, userNote: note, isNoteShared: false }));
         },
       );
       if (latest.current.plan) void buildPlan();
@@ -441,12 +446,12 @@ export function useWorkspace() {
   const actions = useMemo(
     () => ({
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
-      toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
+      toggleInsight, toggleNoteShare, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
       clearMist, showInsight, setReflectionView, focusGarden, toggleDare, toggleConfirm,
     }),
     [
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
-      toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
+      toggleInsight, toggleNoteShare, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
       clearMist, showInsight, setReflectionView, focusGarden, toggleDare, toggleConfirm,
     ],
   );

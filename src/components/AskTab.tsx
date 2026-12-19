@@ -99,7 +99,7 @@ function ReshapeForm({ workspace }: { workspace: Workspace }) {
         />
       </label>
       <p className="text-base text-muted">
-        Your note updates the Plan and can appear in the Story. To keep it to yourself, mark the card private.
+        Your note updates the Plan. It stays out of the Story unless you tick “OK to share” on its card.
       </p>
       <Button type="submit" variant="primary" disabled={isBusy || !note.trim()}>
         {isBusy ? 'Reshaping…' : 'Reshape this conclusion'}
