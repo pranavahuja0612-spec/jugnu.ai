@@ -112,7 +112,7 @@
 ## Phase 6 (2:35-2:50): Ship and submit
 - [ ] Final deploy checked on laptop and phone
 - [ ] Judge-ready `README.md` with a Prompt Architecture section
-- [ ] Checked for secrets, then pushed to public GitHub
+- [x] Checked for secrets, then pushed to public GitHub
 - [ ] Submitted early, by 2:50
 
 **2:50-3:00 is emergency buffer. Plan no work here.**
