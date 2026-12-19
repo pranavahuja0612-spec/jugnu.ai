@@ -54,3 +54,7 @@ export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
 };
 
 export const countLabel = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** Kept here, not with the sample text, so naming a sample does not download it. */
+export const SAMPLE_NAMES = { rich: 'Rich Year', thin: 'Thin Evidence' } as const;
+export type SampleId = keyof typeof SAMPLE_NAMES;

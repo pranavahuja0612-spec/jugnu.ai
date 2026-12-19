@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import { createRateLimiter } from '../utils/rateLimiter';
 import { createAiClient, type AiTask, type Generate } from './aiClient';
 import type { Connection } from './connections';

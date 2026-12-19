@@ -1,12 +1,10 @@
 import { KeyRound, Lock, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { AskTab } from './components/AskTab';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { JugnuFigure } from './components/JugnuMascot';
 import { KeyDialog } from './components/KeyDialog';
-import { PlanTab } from './components/PlanTab';
 import { ReflectionTab } from './components/ReflectionTab';
 import { STEP_PANEL_ID, StepTabs, stepTabId } from './components/StepTabs';
-import { StoryTab } from './components/StoryTab';
 import { SoundscapeControl } from './components/SoundscapeControl';
 import { TwilightBackdrop } from './components/TwilightBackdrop';
 import { Button, HasMovedContext } from './components/ui';
@@ -14,6 +12,11 @@ import { YearTab } from './components/YearTab';
 import { useGardenChimes } from './hooks/useGardenChimes';
 import { useWorkspace, type TaskName, type Workspace } from './hooks/useWorkspace';
 import { createAmbientAudio } from './services/ambientAudio';
+
+/** These steps are downloaded when first opened. */
+const AskTab = lazy(() => import('./components/AskTab').then((module) => ({ default: module.AskTab })));
+const PlanTab = lazy(() => import('./components/PlanTab').then((module) => ({ default: module.PlanTab })));
+const StoryTab = lazy(() => import('./components/StoryTab').then((module) => ({ default: module.StoryTab })));
 
 const BUSY_TEXT: Record<TaskName, string> = {
   reflection: 'Jugnu is reading your year…',
@@ -168,7 +171,12 @@ export function App() {
       <main id="main-content" tabIndex={-1} className="pt-10 outline-none">
         <div role="tabpanel" id={STEP_PANEL_ID} aria-labelledby={stepTabId(tab)}>
           <HasMovedContext value={hasMoved}>
-            <CurrentTab workspace={workspace} />
+            {/* A step that cannot download says so, and the header and other steps stay usable. */}
+            <ErrorBoundary key={tab}>
+              <Suspense fallback={<p className="text-xl text-muted">Opening this step…</p>}>
+                <CurrentTab workspace={workspace} />
+              </Suspense>
+            </ErrorBoundary>
           </HasMovedContext>
         </div>
       </main>

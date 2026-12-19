@@ -1,6 +1,4 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { loadSample, SAMPLE_NAMES, type SampleId } from '../data/samples';
-import { demoAnswer, demoPlan, demoReflection, demoReshape, demoStory } from '../services/demoEngine';
 import { createAiClient, type AiTask } from '../services/aiClient';
 import { connectionFor, type Connection } from '../services/connections';
 import { answerPrompt, planPrompt, reflectionPrompt, reshapePrompt, storyPrompt, SYSTEM_PROMPT } from '../services/prompts';
@@ -10,7 +8,7 @@ import { fitEntries } from '../utils/contextBudget';
 import { buildInsights, capAnswerConfidence, capConfidence, resolveEvidence } from '../utils/evidence';
 import { buildDares, computeGardenState } from '../utils/gardenState';
 import { hashText } from '../utils/hash';
-import { countLabel } from '../utils/labels';
+import { countLabel, SAMPLE_NAMES, type SampleId } from '../utils/labels';
 import { readFile } from '../utils/fileReader';
 import { checkFile, isGibberish, parseContent } from '../utils/parser';
 import { getPrivacyView, scrubStory } from '../utils/privacy';
@@ -33,6 +31,8 @@ interface Notice {
 interface State {
   tab: TabId;
   entries: Entry[];
+  /** The sample that was loaded, and how many entries it had. */
+  sample: { id: SampleId; size: number } | null;
   reflection: Generated<{ insights: Insight[]; admissions: Admission[] }> | null;
   answers: Generated<Answer>[];
   plan: Generated<PlanAction[]> | null;
@@ -57,8 +57,11 @@ const NOTHING_GENERATED = {
   reflection: null, answers: [], plan: null, story: null, challengeId: null, committed: [], confirmed: [], gardenFocus: null, mistArea: null,
 };
 const INITIAL: State = {
-  tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, lastSource: null, connection: connectionFor(),
+  tab: 'year', entries: [], sample: null, ...NOTHING_GENERATED, busy: [], notice: null, lastSource: null, connection: connectionFor(),
 };
+/** The demo engine and its prepared results are only downloaded once there is something to read. */
+const loadDemo = () => import('../services/demoEngine');
+
 const toggled = (list: string[], item: string) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
 const info = (text: string): Notice => ({ text, isProblem: false });
 const problem = (text: string): Notice => ({ text, isProblem: true });
@@ -83,6 +86,7 @@ export function useWorkspace() {
   const session = useRef(0);
   /** The untouched demo reflection on screen while a sample waits for its live answer. */
   const preview = useRef<{ insights: Insight[]; admissions: Admission[] } | null>(null);
+  const sampleRequest = useRef(0);
 
   const update = useCallback((patch: Partial<State>) => {
     latest.current = { ...latest.current, ...patch };
@@ -95,6 +99,8 @@ export function useWorkspace() {
       const running = inFlight.current.get(name);
       if (running) return running;
       const startedIn = session.current;
+      // Fetched now, so the fallback is already here if the connection drops.
+      loadDemo().catch(() => undefined);
       update({ busy: [...latest.current.busy, name], notice: null });
       const finish = (patch: Partial<State>) => {
         inFlight.current.delete(name);
@@ -121,7 +127,7 @@ export function useWorkspace() {
     const readable = fitEntries(entries, connection.entryTokenBudget);
     return perform(
       'reflection',
-      { prompt: reflectionPrompt(readable), schema: reflectionSchema, demo: () => demoReflection(entries) },
+      { prompt: reflectionPrompt(readable), schema: reflectionSchema, demo: async () => (await loadDemo()).demoReflection(entries) },
       (data, provenance) => {
         const { reflection: shown, answers, plan, story, challengeId, confirmed, busy } = latest.current;
         const wasPreview = shown?.provenance.reason === 'waiting';
@@ -158,7 +164,7 @@ export function useWorkspace() {
     const insights = latest.current.reflection?.value.insights ?? [];
     return perform(
       'plan',
-      { prompt: planPrompt(insights), schema: planSchema, demo: () => demoPlan(insights) },
+      { prompt: planPrompt(insights), schema: planSchema, demo: async () => (await loadDemo()).demoPlan(insights) },
       (data, provenance) => {
         const known = new Set(insights.map((insight) => insight.id));
         const value = data.actions.filter((action) => known.has(action.insightId));
@@ -177,7 +183,7 @@ export function useWorkspace() {
       {
         prompt: storyPrompt(view.shareableInsights),
         schema: storySchema,
-        demo: () => demoStory(view.shareableInsights, view.openEntries),
+        demo: async () => (await loadDemo()).demoStory(view.shareableInsights, view.openEntries),
       },
       (data, provenance) =>
         update({ story: { value: scrubStory(data, view), madeFrom: storyPrint(entries, insights), provenance } }),
@@ -208,15 +214,26 @@ export function useWorkspace() {
   /** Loads a sample at once, says so, and opens its Reflection as soon as there is one to show. */
   const openSample = useCallback(
     async (id: SampleId) => {
-      const entries = loadSample(id);
-      resetWith({ entries });
+      const request = (sampleRequest.current += 1);
+      const askedIn = session.current;
+      let entries: Entry[];
+      try {
+        entries = (await import('../data/samples')).loadSample(id);
+      } catch {
+        update({ notice: problem('The sample did not download. Check your connection and reload the page.') });
+        return;
+      }
+      // A later click, or clearing the page, wins over a sample that was still on its way.
+      if (request !== sampleRequest.current || askedIn !== session.current) return;
+      resetWith({ entries, sample: { id, size: entries.length } });
       const startedIn = session.current;
       const { tab, connection } = latest.current;
       const showReflection = () => {
         if (session.current !== startedIn) return;
         if (latest.current.tab === 'year' && latest.current.reflection) update({ tab: 'reflection' });
       };
-      const timer = setTimeout(() => {
+      const showPreview = async () => {
+        const { demoReflection } = await loadDemo();
         const { reflection, tab: openNow } = latest.current;
         if (session.current !== startedIn || reflection || openNow === 'plan' || openNow === 'story') return;
         const draft = demoReflection(entries);
@@ -226,7 +243,8 @@ export function useWorkspace() {
         preview.current = value;
         update({ reflection: { value, madeFrom: entriesPrint(entries), provenance }, notice: null });
         showReflection();
-      }, SAMPLE_PREVIEW_MS);
+      };
+      const timer = setTimeout(() => void showPreview().catch(() => undefined), SAMPLE_PREVIEW_MS);
 
       const work = tab === 'year' ? reflect() : openTab(tab);
       const locked = entries.filter((entry) => entry.isPrivate).length;
@@ -249,7 +267,7 @@ export function useWorkspace() {
     },
     [openTab, resetWith, update],
   );
-  const clearAll = useCallback(() => resetWith({ entries: [] }), [resetWith]);
+  const clearAll = useCallback(() => resetWith({ entries: [], sample: null }), [resetWith]);
 
   const addText = useCallback(
     (text: string, source = 'Pasted notes'): boolean => {
@@ -341,7 +359,7 @@ export function useWorkspace() {
       const readable = fitEntries(entries, connection.entryTokenBudget, related.map((hit) => hit.entry.id));
       await perform(
         'answer',
-        { prompt: answerPrompt(question, readable), schema: answerSchema, demo: () => demoAnswer(question, entries) },
+        { prompt: answerPrompt(question, readable), schema: answerSchema, demo: async () => (await loadDemo()).demoAnswer(question, entries) },
         (data, provenance) => {
           const points = data.points
             .map((point) => ({ ...point, evidence: resolveEvidence(point.evidence, entries) }))
@@ -369,7 +387,7 @@ export function useWorkspace() {
       const readable = fitEntries(entries, connection.entryTokenBudget, cited);
       await perform(
         'reshape',
-        { prompt: reshapePrompt(insight, note, readable), schema: reshapeSchema, demo: () => demoReshape(insight, note, entries) },
+        { prompt: reshapePrompt(insight, note, readable), schema: reshapeSchema, demo: async () => (await loadDemo()).demoReshape(insight, note, entries) },
         (data) => {
           const found = resolveEvidence(data.evidence, entries);
           const evidence = found.length > 0 ? found : insight.evidence;

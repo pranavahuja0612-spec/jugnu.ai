@@ -1,5 +1,5 @@
 import type { AnswerDraft, EvidenceRef, InsightDraft, PlanDraft, ReflectionDraft } from '../services/schemas';
-import type { SampleId } from './samples';
+import type { SampleId } from '../utils/labels';
 
 /** Hand-written demo results for the two samples. Always labelled "Demo" on screen. */
 interface DemoInsight extends InsightDraft {

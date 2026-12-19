@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import { FREE_MODELS } from '../config';
 import { loadSample } from '../data/samples';
 import type { Entry } from '../types';

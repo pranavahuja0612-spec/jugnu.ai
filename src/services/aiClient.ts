@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { FallbackReason, Provenance } from '../types';
 import { hashText } from '../utils/hash';
 import { createLruCache } from '../utils/lruCache';
@@ -28,9 +28,9 @@ export interface AiTask<T> {
   name: string;
   system: string;
   prompt: string;
-  schema: z.ZodType<T>;
+  schema: z.ZodMiniType<T>;
   /** Local result used when no live model is available. */
-  demo: () => T;
+  demo: () => T | Promise<T>;
 }
 export interface AiResult<T> extends Provenance {
   data: T;
@@ -56,7 +56,7 @@ const requestedWait = (error: unknown) =>
 const isOutOfCredit = (error: unknown) =>
   statusOf(error) === 402 || (statusOf(error) === 429 && error instanceof Error && /prepay|credits?\b/i.test(error.message));
 
-const isUnreadable = (error: unknown) => error instanceof z.ZodError || error instanceof SyntaxError;
+const isUnreadable = (error: unknown) => error instanceof z.core.$ZodError || error instanceof SyntaxError;
 
 function reasonFor(error: unknown): FallbackReason {
   const status = statusOf(error);
@@ -135,7 +135,7 @@ export function createAiClient({
     const saved = cache.get(cacheKey);
     if (saved) return { data: read(saved.text), source: 'live', provider, model: saved.model, cached: true, reason: null };
     if (!limiter.tryAcquire()) {
-      return { data: task.demo(), source: 'demo', provider, model: null, cached: false, reason: 'too-fast' };
+      return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: 'too-fast' };
     }
     try {
       const { $schema: _dialect, ...schema } = z.toJSONSchema(task.schema);
@@ -149,7 +149,7 @@ export function createAiClient({
       cache.set(cacheKey, { text, model });
       return { data, source: 'live', provider, model, cached: false, reason: null };
     } catch (error) {
-      return { data: task.demo(), source: 'demo', provider, model: null, cached: false, reason: reasonFor(error) };
+      return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: reasonFor(error) };
     }
   };
 }

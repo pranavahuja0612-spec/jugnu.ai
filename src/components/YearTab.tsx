@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import { Upload } from 'lucide-react';
-import { identifySample, SAMPLE_NAMES } from '../data/samples';
 import type { Workspace } from '../hooks/useWorkspace';
-import { countLabel } from '../utils/labels';
+import { countLabel, SAMPLE_NAMES } from '../utils/labels';
 import { ACCEPTED_EXTENSIONS } from '../utils/parser';
 import { EntryList } from './EntryList';
 import { Button, TabHeading } from './ui';
@@ -22,14 +21,15 @@ const SAMPLES = [
 ] as const;
 
 export function YearTab({ workspace }: { workspace: Workspace }) {
-  const { entries, actions } = workspace;
+  const { entries, sample, actions } = workspace;
   const [notes, setNotes] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const loaded = useMemo(() => {
-    const sample = identifySample(entries);
+    // Still the sample only if nothing has been added to it.
+    const name = sample?.size === entries.length ? SAMPLE_NAMES[sample.id] : 'Your notes';
     const locked = entries.filter((entry) => entry.isPrivate).length;
-    return `${sample ? SAMPLE_NAMES[sample] : 'Your notes'}: ${countLabel(entries.length, 'entry', 'entries')}, ${locked} locked in your Secret Jar`;
-  }, [entries]);
+    return `${name}: ${countLabel(entries.length, 'entry', 'entries')}, ${locked} locked in your Secret Jar`;
+  }, [entries, sample]);
 
   const submitNotes = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
