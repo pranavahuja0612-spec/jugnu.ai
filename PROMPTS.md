@@ -58,7 +58,7 @@ SAFETY
 - **429 retry and fallback:** one retry after 1 to 2 seconds, then a labelled demo result with "Try live again"
 - **Hard failures:** a 400, 401, 402, 403, or lost connection goes straight to the demo result, with no retry
 - **Slow samples:** after 1.5 seconds a labelled demo reflection shows, then the live answer replaces it unless the user has started working
-- **Cancelled requests:** the losing model, and anything still running at the 20-second deadline, is aborted
+- **Cancelled requests:** the losing model, anything still running at the 20-second deadline, and any request the user has moved on from (new sample, clear, entry edit, new question) is aborted
 - **Small first load:** Ask, Plan, Story, and the demo engine download when first needed
 - **Burst limit:** 12 live requests a minute, then a labelled demo result
 - **Untrusted data:** user text is wrapped in `<untrusted_...>` tags with angle brackets escaped
