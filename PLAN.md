@@ -68,7 +68,7 @@
 - [x] Procedural sound
 - [x] Twilight shell
 - [x] Tests and build pass
-- [ ] Deployed to Firebase Hosting
+- [x] Deployed to Firebase Hosting
 - [ ] Checked on a real phone
 
 # Main Round Phases
