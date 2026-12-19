@@ -27,7 +27,7 @@ export function KeyDialog({ hasKey, onSave, onClose }: KeyDialogProps) {
     >
       <form onSubmit={submit} className="space-y-5">
         <h2 id="key-title" className="font-display text-3xl font-extrabold">
-          Connect Gemini
+          Use your own Gemini key
         </h2>
         <p className="text-lg">
           Your key stays in this tab’s memory and is gone when you refresh. It is sent only to Google. Connecting starts your

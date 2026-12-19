@@ -9,7 +9,7 @@
   > Build a GenAI-powered assistant that turns a person's or team's year into honest, insight-rich reflection. Generative AI must be the engine that makes sense of whatever the user brings (journal notes, calendar exports, expense or activity CSVs, project logs, retrospectives), uncovering patterns, turning points, and blind spots, with every insight tied to specific evidence and a plain admission when the evidence is thin. Users should be able to ask anything about their year, such as 'which months drained me most, and why?', and challenge or reshape the conclusions. The assistant should convert its findings into a realistic plan for the year ahead and a shareable year-in-review story that leaves out anything the user marks private.
 - **Chosen app shape:** One-page workspace with 5 connected tabs: Your Year > Reflection > Ask & Reshape > Plan > Story
 - **One-sentence pitch:** Bring your messy year and get an honest review that proves every claim, admits what it can't know, and never shares what you lock.
-- **Live URL:** [LIVE URL]
+- **Live URL:** https://promptwars-raipur.web.app
 
 ## Scope
 
@@ -65,7 +65,7 @@
 - [ ] Git checkpoint
 
 ## Phase 3 (0:45-0:55): First live deploy
-- [ ] Deployed to Firebase Hosting and live URL added above
+- [x] Deployed to Firebase Hosting and live URL added above
 - [ ] Live site checked on a phone
 - [ ] Git checkpoint
 

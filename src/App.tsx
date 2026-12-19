@@ -70,8 +70,8 @@ function CurrentTab({ workspace }: { workspace: Workspace }) {
 
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, isLive, reflection, sessionKey, actions } = workspace;
-  const showsLive = isLive && reflection?.provenance.source !== 'demo';
+  const { tab, busy, notice, reflection, sessionKey, actions } = workspace;
+  const showsLive = reflection?.provenance.source !== 'demo';
   const [isKeyOpen, setIsKeyOpen] = useState(false);
   const currentTask = busy[0];
 
@@ -90,7 +90,7 @@ export function App() {
             {showsLive ? 'Live Gemini' : 'Demo mode'}
           </span>
           <Button size="small" onClick={() => setIsKeyOpen(true)}>
-            {sessionKey ? 'Change key' : 'Connect Gemini'}
+            {sessionKey ? 'Change key' : 'Use my own key'}
           </Button>
         </div>
       </header>

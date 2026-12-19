@@ -286,7 +286,7 @@ export function useWorkspace() {
     ],
   );
 
-  return { ...state, insights, privacy, reflectionStale, storyStale, isLive: selectConnection(state.sessionKey) !== null, actions };
+  return { ...state, insights, privacy, reflectionStale, storyStale, actions };
 }
 
 export type Workspace = ReturnType<typeof useWorkspace>;

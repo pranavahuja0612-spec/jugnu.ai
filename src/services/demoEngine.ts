@@ -86,7 +86,7 @@ function countedAdmissions(entries: Entry[]): ReflectionDraft['admissions'] {
   const months = new Set(entries.map((entry) => monthKey(entry.date)).filter(Boolean)).size;
   const undated = entries.filter((entry) => !entry.date).length;
   const admissions = [
-    { gap: 'What caused any of this. Demo mode only counts themes and keywords', wouldHelp: 'Connect Gemini for a full reading' },
+    { gap: 'What caused any of this. Demo mode only counts themes and keywords', wouldHelp: 'A live Gemini reading' },
   ];
   if (total < 8) {
     admissions.push({ gap: `A whole year, from only ${entryCount(total)}`, wouldHelp: 'One line for each month you remember' });

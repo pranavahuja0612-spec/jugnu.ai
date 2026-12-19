@@ -31,7 +31,6 @@ const withKey =
 
 /** Calls Gemini through Firebase AI Logic, so the hosted site never holds a Gemini key. */
 const hosted: Generate = async ({ system, prompt, schema }) => {
-  if (!FIREBASE_CONFIG) throw new Error('Firebase is not configured');
   const [{ getApps, initializeApp }, { getAI, getGenerativeModel, GoogleAIBackend }] = await Promise.all([
     import('firebase/app'),
     import('firebase/ai'),
@@ -50,10 +49,9 @@ const hosted: Generate = async ({ system, prompt, schema }) => {
 };
 
 /** Picks the live connection: a key typed into the app, then the local key, then Firebase. */
-export function selectConnection(sessionKey: string): Generate | null {
+export function selectConnection(sessionKey: string): Generate {
   const key = sessionKey || LOCAL_DEV_KEY;
-  if (key) return withKey(key);
-  return FIREBASE_CONFIG ? hosted : null;
+  return key ? withKey(key) : hosted;
 }
 
 export const runAi = createAiClient();

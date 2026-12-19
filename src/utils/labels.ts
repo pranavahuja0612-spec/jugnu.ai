@@ -19,8 +19,8 @@ export const ACTION_LABEL: Record<ActionType, string> = { start: 'Start', stop: 
 
 export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
   'not-connected': 'Connect Gemini for a live reading.',
-  refused: 'Gemini refused the request. Check the key under Connect Gemini.',
-  'no-credit': 'This Gemini key has no credit left. Top it up or connect another key.',
+  refused: 'Gemini refused the request. Try again, or use your own key.',
+  'no-credit': 'This Gemini connection has no credit left. Use your own key for a live reading.',
   'rate-limit': 'Gemini is busy right now. Try again in a minute.',
   offline: 'Gemini could not be reached. Check the connection and try again.',
   'bad-response': 'Gemini sent back something unreadable. Try again.',

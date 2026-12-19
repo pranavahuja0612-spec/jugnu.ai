@@ -22,7 +22,7 @@ SAFETY
 - Return only JSON that matches the schema. No markdown.`;
 
 const listEntries = (entries: Entry[]) =>
-  JSON.stringify(entries.map(({ id, date, lifeArea, text }) => ({ id, date, lifeArea, text })));
+  JSON.stringify(entries.map(({ id, date, lifeArea, text, isPrivate }) => ({ id, date, lifeArea, text, isPrivate })));
 
 const listInsights = (insights: Insight[]) =>
   JSON.stringify(
@@ -42,6 +42,7 @@ export const reflectionPrompt = (entries: Entry[]) => `Find what this year shows
 - With 8 or more entries, return 5 to 8 insights covering patterns, turning points, and blind spots.
 - With fewer entries, return 1 to 3 insights, mostly thin, and more admissions.
 - A blind spot is something the entries hint at but the writer never names, or an area that is nearly absent.
+- If an insight draws on an entry where isPrivate is true, it must cite that entry. Never hint at private entries in any other insight.
 - Return 2 to 5 admissions: big questions about the year that these entries cannot answer.
 ENTRIES: ${listEntries(entries)}`;
 
