@@ -11,7 +11,7 @@ import { hashText } from '../utils/hash';
 import { countLabel, SAMPLE_NAMES, type SampleId } from '../utils/labels';
 import { readFile } from '../utils/fileReader';
 import { checkFile, isGibberish, parseContent } from '../utils/parser';
-import { getPrivacyView, scrubStory } from '../utils/privacy';
+import { getPrivacyView, scrubStory, type PrivacyView } from '../utils/privacy';
 import { createSearchIndex } from '../utils/semanticSearch';
 
 export type TabId = 'year' | 'reflection' | 'ask' | 'plan' | 'story';
@@ -77,13 +77,18 @@ const MAX_PRIORITY_ENTRIES = 60;
 
 const ENTRIES_CHANGED = info('Your entries changed, so Jugnu stopped reading the old version. Open a step to read them again.');
 
-const entriesPrint = (entries: Entry[]) => hashText(entries.map((entry) => entry.id + entry.text).join('|'));
+/** Entries arrays are replaced, never edited, so each one needs reading only once. */
+const entriesPrints = new WeakMap<Entry[], string>();
+const entriesPrint = (entries: Entry[]): string => {
+  const saved = entriesPrints.get(entries);
+  if (saved !== undefined) return saved;
+  const print = hashText(entries.map((entry) => entry.id + entry.text).join('|'));
+  entriesPrints.set(entries, print);
+  return print;
+};
 const insightsPrint = (insights: Insight[]) =>
   hashText(insights.map(({ id, title, finding, userNote }) => [id, title, finding, userNote].join('|')).join('||'));
-const storyPrint = (entries: Entry[], insights: Insight[]) => {
-  const { shareableInsights, openEntries } = getPrivacyView(entries, insights);
-  return insightsPrint(shareableInsights) + entriesPrint(openEntries);
-};
+const storyPrint = ({ shareableInsights, openEntries }: PrivacyView) => insightsPrint(shareableInsights) + entriesPrint(openEntries);
 
 export function useWorkspace() {
   const [state, setState] = useState<State>(INITIAL);
@@ -226,7 +231,7 @@ export function useWorkspace() {
         demo: async () => (await loadDemo()).demoStory(view.shareableInsights, view.openEntries),
       },
       (data, provenance) =>
-        update({ story: { value: scrubStory(data, view), madeFrom: storyPrint(entries, insights), provenance } }),
+        update({ story: { value: scrubStory(data, view), madeFrom: storyPrint(view), provenance } }),
     );
   }, [perform, update]);
 
@@ -504,8 +509,8 @@ export function useWorkspace() {
     [state.reflection, state.entries, insights, dares, state.confirmed],
   );
   const storyStale = useMemo(
-    () => state.story !== null && state.story.madeFrom !== storyPrint(state.entries, insights),
-    [state.entries, state.story, insights],
+    () => state.story !== null && state.story.madeFrom !== storyPrint(privacy),
+    [state.story, privacy],
   );
 
   const actions = useMemo(
