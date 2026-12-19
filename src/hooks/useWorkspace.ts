@@ -17,8 +17,6 @@ import { getPrivacyView, scrubStory } from '../utils/privacy';
 import { createSearchIndex } from '../utils/semanticSearch';
 
 export type TabId = 'year' | 'reflection' | 'ask' | 'plan' | 'story';
-/** The Reflection step can be read as a garden or as a plain list. */
-export type ReflectionView = 'garden' | 'list';
 export type TaskName = 'reflection' | 'answer' | 'reshape' | 'plan' | 'story';
 
 /** A generated result, plus a fingerprint of the inputs it was made from. */
@@ -47,7 +45,6 @@ interface State {
   gardenFocus: GardenFocus;
   /** The area whose mist the user is trying to clear in Ask & Reshape. */
   mistArea: LifeArea | null;
-  reflectionView: ReflectionView;
   busy: TaskName[];
   notice: Notice | null;
   /** Where the most recent result came from, or null before the first one. */
@@ -60,7 +57,7 @@ const NOTHING_GENERATED = {
   reflection: null, answers: [], plan: null, story: null, challengeId: null, committed: [], confirmed: [], gardenFocus: null, mistArea: null,
 };
 const INITIAL: State = {
-  tab: 'year', entries: [], ...NOTHING_GENERATED, reflectionView: 'garden', busy: [], notice: null, lastSource: null, connection: connectionFor(),
+  tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, lastSource: null, connection: connectionFor(),
 };
 const toggled = (list: string[], item: string) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
 const info = (text: string): Notice => ({ text, isProblem: false });
@@ -406,13 +403,13 @@ export function useWorkspace() {
   );
   const showInsight = useCallback(
     (insightId: string) => {
-      update({ reflectionView: 'list' });
+      // Closes any landmark panel, so the card is in the list below the garden.
+      update({ gardenFocus: null });
       void openTab('reflection');
       requestAnimationFrame(() => document.getElementById(`insight-${insightId}`)?.scrollIntoView());
     },
     [openTab, update],
   );
-  const setReflectionView = useCallback((reflectionView: ReflectionView) => update({ reflectionView }), [update]);
   const focusGarden = useCallback((gardenFocus: GardenFocus) => update({ gardenFocus }), [update]);
   const toggleDare = useCallback((key: string) => update({ committed: toggled(latest.current.committed, key) }), [update]);
   const toggleConfirm = useCallback((id: string) => update({ confirmed: toggled(latest.current.confirmed, id) }), [update]);
@@ -447,12 +444,12 @@ export function useWorkspace() {
     () => ({
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, toggleNoteShare, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
-      clearMist, showInsight, setReflectionView, focusGarden, toggleDare, toggleConfirm,
+      clearMist, showInsight, focusGarden, toggleDare, toggleConfirm,
     }),
     [
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, toggleNoteShare, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
-      clearMist, showInsight, setReflectionView, focusGarden, toggleDare, toggleConfirm,
+      clearMist, showInsight, focusGarden, toggleDare, toggleConfirm,
     ],
   );
 

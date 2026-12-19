@@ -73,11 +73,8 @@ async function openSample(user: UserEvent, name: 'Try Rich Year' | 'Try Thin Evi
   await screen.findByRole('heading', { level: 2, name: STEP_HEADINGS['Step 2: Reflection'] });
 }
 
-/** The garden opens first. The list of every insight card is one click away. */
-async function openList(user: UserEvent) {
-  await openStep(user, 'Step 2: Reflection');
-  await user.click(button('Evidence List'));
-}
+/** Every insight card sits below the garden on the Reflection step. */
+const openList = (user: UserEvent) => openStep(user, 'Step 2: Reflection');
 const landmark = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) });
 
 async function refreshStory(user: UserEvent) {
@@ -132,7 +129,6 @@ describe('Sample buttons', () => {
       }),
     );
     await screen.findByText(/live reading is in/);
-    await user.click(button('Evidence List'));
     const card = await screen.findByRole('article', { name: 'Testing kept slipping' });
     expect(within(card).getByText('Thin evidence')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('live reading is in');
@@ -146,7 +142,6 @@ describe('Sample buttons', () => {
     const user = startApp();
     await user.click(button('Try Rich Year'));
     await screen.findByText('Demo result', {}, { timeout: 4_000 });
-    await user.click(button('Evidence List'));
     await user.click(button('Mark private: In July, you cut instead of adding'));
     answer(JSON.stringify({ insights: [], admissions: [] }));
     expect(await screen.findByText(/your version was kept/)).toBeVisible();

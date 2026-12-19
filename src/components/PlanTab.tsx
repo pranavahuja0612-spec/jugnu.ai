@@ -105,12 +105,7 @@ export function PlanTab({ workspace }: { workspace: Workspace }) {
         <Button variant="secondary" disabled={busy.includes('plan')} onClick={() => actions.buildPlan()}>
           Make it again
         </Button>
-        <Button
-          onClick={() => {
-            actions.setReflectionView('garden');
-            void actions.openTab('reflection');
-          }}
-        >
+        <Button onClick={() => void actions.openTab('reflection')}>
           See it in the garden
         </Button>
         <Button variant="primary" onClick={() => actions.openTab('story')}>
