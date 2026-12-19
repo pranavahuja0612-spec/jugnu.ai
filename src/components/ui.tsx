@@ -63,7 +63,7 @@ export function SourceTag({ provenance, onRetry }: { provenance: Provenance; onR
           {provider} {FALLBACK_MESSAGE[reason]}
         </span>
       )}
-      {reason && onRetry && (
+      {reason && reason !== 'waiting' && onRetry && (
         <Button size="small" onClick={onRetry}>
           <RotateCw aria-hidden size={18} /> Try live again
         </Button>

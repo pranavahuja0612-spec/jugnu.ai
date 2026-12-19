@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { loadSample, type SampleId } from '../data/samples';
+import { loadSample, SAMPLE_NAMES, type SampleId } from '../data/samples';
 import { demoAnswer, demoPlan, demoReflection, demoReshape, demoStory } from '../services/demoEngine';
 import { createAiClient, type AiTask } from '../services/aiClient';
 import { connectionFor, type Connection } from '../services/connections';
@@ -9,6 +9,7 @@ import type { Admission, Answer, Entry, Insight, LifeArea, PlanAction, Provenanc
 import { fitEntries } from '../utils/contextBudget';
 import { buildInsights, capAnswerConfidence, capConfidence, resolveEvidence } from '../utils/evidence';
 import { hashText } from '../utils/hash';
+import { countLabel } from '../utils/labels';
 import { readFile } from '../utils/fileReader';
 import { checkFile, isGibberish, parseContent } from '../utils/parser';
 import { getPrivacyView, scrubStory } from '../utils/privacy';
@@ -23,6 +24,11 @@ interface Generated<T> {
   madeFrom: string;
   provenance: Provenance;
 }
+/** A message for the user. Problems are announced at once and shown at the top of the page. */
+interface Notice {
+  text: string;
+  isProblem: boolean;
+}
 interface State {
   tab: TabId;
   entries: Entry[];
@@ -32,14 +38,19 @@ interface State {
   story: Generated<Story> | null;
   challengeId: string | null;
   busy: TaskName[];
-  notice: string | null;
+  notice: Notice | null;
+  /** Where the most recent result came from, or null before the first one. */
+  lastSource: Provenance['source'] | null;
   /** Hosted Gemini by default, or a key held in memory until the page is refreshed. */
   connection: Connection;
 }
 
 const NOTHING_GENERATED = { reflection: null, answers: [], plan: null, story: null, challengeId: null };
-const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, connection: connectionFor() };
-const runAi = createAiClient();
+const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, lastSource: null, connection: connectionFor() };
+const info = (text: string): Notice => ({ text, isProblem: false });
+const problem = (text: string): Notice => ({ text, isProblem: true });
+/** How long a sample waits for a live answer before its prepared reflection is shown, labelled as a demo. */
+const SAMPLE_PREVIEW_MS = 1_500;
 /** When a year is too big to send whole, this many related entries go first. */
 const MAX_PRIORITY_ENTRIES = 60;
 
@@ -53,9 +64,12 @@ const storyPrint = (entries: Entry[], insights: Insight[]) => {
 
 export function useWorkspace() {
   const [state, setState] = useState<State>(INITIAL);
+  const [runAi] = useState(() => createAiClient());
   const latest = useRef(state);
   const inFlight = useRef(new Map<TaskName, Promise<void>>());
   const session = useRef(0);
+  /** The untouched demo reflection on screen while a sample waits for its live answer. */
+  const preview = useRef<{ insights: Insight[]; admissions: Admission[] } | null>(null);
 
   const update = useCallback((patch: Partial<State>) => {
     latest.current = { ...latest.current, ...patch };
@@ -69,16 +83,24 @@ export function useWorkspace() {
       if (running) return running;
       const startedIn = session.current;
       update({ busy: [...latest.current.busy, name], notice: null });
-      const promise = runAi({ ...task, name, system: SYSTEM_PROMPT }, latest.current.connection).then(({ data, ...provenance }) => {
-        if (session.current !== startedIn) return;
+      const finish = (patch: Partial<State>) => {
         inFlight.current.delete(name);
-        update({ busy: latest.current.busy.filter((item) => item !== name) });
-        apply(data, provenance);
-      });
+        update({ busy: latest.current.busy.filter((item) => item !== name), ...patch });
+      };
+      const promise = runAi({ ...task, name, system: SYSTEM_PROMPT }, latest.current.connection)
+        .then(({ data, ...provenance }) => {
+          if (session.current !== startedIn) return;
+          finish({ lastSource: provenance.source });
+          apply(data, provenance);
+        })
+        .catch(() => {
+          // Nothing may fail silently or leave the page busy for ever.
+          if (session.current === startedIn) finish({ notice: problem('That step did not finish. Please try it again.') });
+        });
       inFlight.current.set(name, promise);
       return promise;
     },
-    [update],
+    [runAi, update],
   );
 
   const reflect = useCallback(() => {
@@ -88,14 +110,28 @@ export function useWorkspace() {
       'reflection',
       { prompt: reflectionPrompt(readable), schema: reflectionSchema, demo: () => demoReflection(entries) },
       (data, provenance) => {
+        const { reflection: shown, answers, plan, story, challengeId, busy } = latest.current;
+        const wasPreview = shown?.provenance.reason === 'waiting';
+        if (wasPreview) {
+          const isTouched = shown.value !== preview.current || answers.length > 0 || plan || story || challengeId || busy.length > 0;
+          if (provenance.source === 'demo' || isTouched) {
+            const reason = provenance.source === 'demo' ? provenance.reason : 'kept';
+            update({ reflection: { ...shown, provenance: { ...shown.provenance, reason } } });
+            return;
+          }
+        }
         const value = { insights: buildInsights(data.insights, entries), admissions: data.admissions };
         const skipped = provenance.source === 'live' && readable.length < entries.length;
         update({
           reflection: { value, madeFrom: entriesPrint(entries), provenance },
           challengeId: null,
           notice: skipped
-            ? `${provenance.provider}’s free limit fits ${readable.length} of ${entries.length} entries at once. Jugnu read that many, spread across your year.`
-            : null,
+            ? info(
+                `${provenance.provider}’s free limit fits ${readable.length} of ${entries.length} entries at once. Jugnu read that many, spread across your year.`,
+              )
+            : wasPreview
+              ? info(`${provenance.provider}’s live reading is in. It has replaced the demo result.`)
+              : null,
         });
       },
     );
@@ -152,23 +188,65 @@ export function useWorkspace() {
     },
     [update],
   );
-  const openSample = useCallback((id: SampleId) => resetWith({ entries: loadSample(id) }), [resetWith]);
-  const connect = useCallback((connection: Connection) => resetWith({ connection, tab: 'year' }), [resetWith]);
+  /** Loads a sample at once, says so, and opens its Reflection as soon as there is one to show. */
+  const openSample = useCallback(
+    async (id: SampleId) => {
+      const entries = loadSample(id);
+      resetWith({ entries });
+      const startedIn = session.current;
+      const { tab, connection } = latest.current;
+      const showReflection = () => {
+        if (session.current !== startedIn) return;
+        if (latest.current.tab === 'year' && latest.current.reflection) update({ tab: 'reflection' });
+      };
+      const timer = setTimeout(() => {
+        const { reflection, tab: openNow } = latest.current;
+        if (session.current !== startedIn || reflection || openNow === 'plan' || openNow === 'story') return;
+        const draft = demoReflection(entries);
+        const value = { insights: buildInsights(draft.insights, entries), admissions: draft.admissions };
+        const { provider } = connection;
+        const provenance: Provenance = { source: 'demo', provider, model: null, cached: false, reason: 'waiting' };
+        preview.current = value;
+        update({ reflection: { value, madeFrom: entriesPrint(entries), provenance }, notice: null });
+        showReflection();
+      }, SAMPLE_PREVIEW_MS);
+
+      const work = tab === 'year' ? reflect() : openTab(tab);
+      const locked = entries.filter((entry) => entry.isPrivate).length;
+      const loaded = `Loaded ${countLabel(entries.length, 'entry', 'entries')} from ${SAMPLE_NAMES[id]}.`;
+      update({ notice: info(`${loaded} ${locked} locked in your Secret Jar.`) });
+      await work;
+      clearTimeout(timer);
+      showReflection();
+    },
+    [openTab, reflect, resetWith, update],
+  );
+  /** Switches provider. Notes already here are read again by the new one. */
+  const connect = useCallback(
+    async (connection: Connection) => {
+      resetWith({ connection, lastSource: null });
+      const hasEntries = latest.current.entries.length > 0;
+      const work = openTab(hasEntries ? 'reflection' : 'year');
+      if (!hasEntries) update({ notice: info(`Using ${connection.provider} now. Open a sample or add your notes.`) });
+      await work;
+    },
+    [openTab, resetWith, update],
+  );
   const clearAll = useCallback(() => resetWith({ entries: [] }), [resetWith]);
 
   const addText = useCallback(
     (text: string, source = 'Pasted notes'): boolean => {
       if (!text.trim()) {
-        update({ notice: `${source}: nothing to add yet. Paste a note, drop a file, or open a sample.` });
+        update({ notice: problem(`${source}: nothing to add yet. Paste a note, drop a file, or open a sample.`) });
         return false;
       }
       if (isGibberish(text)) {
-        update({ notice: `${source}: I can’t make sense of that text. Try a few plain notes with dates, or open a sample.` });
+        update({ notice: problem(`${source}: I can’t make sense of that text. Try a few plain notes with dates, or open a sample.`) });
         return false;
       }
       const { entries } = latest.current;
       const result = parseContent(text, source, entries);
-      update({ entries: [...entries, ...result.entries], notice: result.warning });
+      update({ entries: [...entries, ...result.entries], notice: result.warning ? problem(result.warning) : null });
       return result.entries.length > 0;
     },
     [update],
@@ -184,7 +262,7 @@ export function useWorkspace() {
           problems.push(unsupported);
           continue;
         }
-        update({ notice: `Reading ${file.name}…` });
+        update({ notice: info(`Reading ${file.name}…`) });
         const { entries: added, warning } = await readFile(file, latest.current.entries);
         if (session.current !== startedIn) return;
         if (warning) problems.push(warning);
@@ -194,7 +272,7 @@ export function useWorkspace() {
         const numbered = added.map((entry, index) => ({ ...entry, id: `E${highest + index + 1}` }));
         update({ entries: [...entries, ...numbered] });
       }
-      update({ notice: problems.join(' ') || null });
+      update({ notice: problems.length > 0 ? problem(problems.join(' ')) : null });
     },
     [update],
   );
@@ -233,7 +311,7 @@ export function useWorkspace() {
     async (rawQuestion: string) => {
       const question = rawQuestion.trim();
       if (!question || isGibberish(question)) {
-        update({ notice: `${question ? 'I can’t read that question.' : 'Type a question first.'} Or use one of the starters.` });
+        update({ notice: problem(`${question ? 'I can’t read that question.' : 'Type a question first.'} Or use one of the starters.`) });
         return;
       }
       const { entries, connection } = latest.current;
@@ -262,7 +340,7 @@ export function useWorkspace() {
       const { entries, reflection, connection } = latest.current;
       const insight = reflection?.value.insights.find((item) => item.id === insightId);
       if (!insight || !note || isGibberish(note)) {
-        update({ notice: 'Tell Jugnu what is wrong or missing, in a sentence or two.' });
+        update({ notice: problem('Tell Jugnu what is wrong or missing, in a sentence or two.') });
         return false;
       }
       const cited = insight.evidence.map((item) => item.entryId);
@@ -285,7 +363,8 @@ export function useWorkspace() {
   );
 
   const challenge = useCallback((challengeId: string) => update({ tab: 'ask', challengeId, notice: null }), [update]);
-  const setNotice = useCallback((notice: string | null) => update({ notice }), [update]);
+  const clearNotice = useCallback(() => update({ notice: null }), [update]);
+  const notify = useCallback((text: string, isProblem = false) => update({ notice: { text, isProblem } }), [update]);
 
   const insights = useMemo(() => state.reflection?.value.insights ?? [], [state.reflection]);
   const privacy = useMemo(() => getPrivacyView(state.entries, insights), [state.entries, insights]);
@@ -301,11 +380,11 @@ export function useWorkspace() {
   const actions = useMemo(
     () => ({
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
-      toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, setNotice,
+      toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
     }),
     [
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
-      toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, setNotice,
+      toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
     ],
   );
 

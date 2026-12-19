@@ -6,6 +6,7 @@ interface SampleFile {
   content: string;
 }
 export type SampleId = 'rich' | 'thin';
+export const SAMPLE_NAMES: Record<SampleId, string> = { rich: 'Rich Year', thin: 'Thin Evidence' };
 
 const RICH_FILES: SampleFile[] = [
   {

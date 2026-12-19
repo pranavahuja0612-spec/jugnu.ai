@@ -25,6 +25,8 @@ export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
   'too-fast': 'is taking a short pause after many requests. Try again in a minute.',
   offline: 'could not be reached. Try again in a minute.',
   'bad-response': 'sent back something unreadable. Try again.',
+  waiting: 'is still reading. Its live answer will replace this one.',
+  kept: 'answered after you started working, so your version was kept.',
 };
 
 export const countLabel = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

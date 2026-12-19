@@ -56,6 +56,8 @@
 - [x] Offline TF-IDF search
 - [x] Workflow tests, keyboard tabs, skip link
 - [x] reCAPTCHA v3 site key created and built into the site
+- [x] Sample buttons: instant banner, Reflection opens by itself, no silent failures
+- [x] Fail-fast AI fallback and a free-key button on the status badge
 - [ ] USER: register the key in Firebase App Check with the secret key
 - [ ] Turn on App Check enforcement once live requests are verified
 
@@ -83,7 +85,7 @@
 - [x] Gemini API connected with a strict response schema
 - [x] Live results fill the structured cards
 - [x] Identical inputs cached
-- [ ] 429 retry and graceful fallback tested
+- [x] 429 retry and graceful fallback tested
 - [x] Runtime system prompt saved in `PROMPTS.md`
 - [ ] Deploy v2 checked on the live URL
 - [ ] Git checkpoint

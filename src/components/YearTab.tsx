@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import { Upload } from 'lucide-react';
+import { identifySample, SAMPLE_NAMES } from '../data/samples';
 import type { Workspace } from '../hooks/useWorkspace';
+import { countLabel } from '../utils/labels';
 import { ACCEPTED_EXTENSIONS } from '../utils/parser';
 import { EntryList } from './EntryList';
 import { Button, TabHeading } from './ui';
@@ -23,6 +25,11 @@ export function YearTab({ workspace }: { workspace: Workspace }) {
   const { entries, actions } = workspace;
   const [notes, setNotes] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const loaded = useMemo(() => {
+    const sample = identifySample(entries);
+    const locked = entries.filter((entry) => entry.isPrivate).length;
+    return `${sample ? SAMPLE_NAMES[sample] : 'Your notes'}: ${countLabel(entries.length, 'entry', 'entries')}, ${locked} locked in your Secret Jar`;
+  }, [entries]);
 
   const submitNotes = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -52,10 +59,20 @@ export function YearTab({ workspace }: { workspace: Workspace }) {
     <div className="flex flex-col gap-12">
       <TabHeading title="Bring your year" lead="Journal notes, calendar exports, expense sheets, project logs. Mess is fine." />
 
+      {entries.length > 0 && (
+        <section aria-label="Loaded now" className="flex flex-wrap items-center gap-4 border-2 border-amber bg-surface p-5">
+          <p className="mr-auto text-xl font-bold">{loaded}</p>
+          <Button variant="primary" onClick={() => void actions.openTab('reflection')}>
+            Reflect on my year
+          </Button>
+          <Button onClick={actions.clearAll}>Clear all</Button>
+        </section>
+      )}
+
       <section aria-label="Sample years" className="grid gap-8 md:grid-cols-2">
         {SAMPLES.map(({ id, label, description }) => (
           <div key={id} className="flex flex-col items-start gap-3">
-            <Button variant="secondary" aria-describedby={`sample-${id}`} onClick={() => actions.openSample(id)}>
+            <Button variant="secondary" aria-describedby={`sample-${id}`} onClick={() => void actions.openSample(id)}>
               {label}
             </Button>
             <p id={`sample-${id}`} className="text-lg leading-relaxed text-muted">
@@ -109,14 +126,6 @@ export function YearTab({ workspace }: { workspace: Workspace }) {
 
       {entries.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center gap-4 border-t-2 border-line pt-10">
-            <Button variant="primary" onClick={() => actions.openTab('reflection')}>
-              Reflect on my year
-            </Button>
-            <Button variant="secondary" onClick={actions.clearAll}>
-              Clear all
-            </Button>
-          </div>
           <EntryList entries={entries} onToggle={actions.toggleEntry} onToggleArea={actions.setAreaPrivate} />
           <div>
             <Button variant="primary" onClick={() => actions.openTab('reflection')}>

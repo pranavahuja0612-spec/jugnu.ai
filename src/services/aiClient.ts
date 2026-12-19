@@ -5,12 +5,15 @@ import { createLruCache } from '../utils/lruCache';
 import { createRateLimiter, type RateLimiter } from '../utils/rateLimiter';
 import type { Connection, ModelRoute } from './connections';
 
-const RETRY_DELAYS_MS = [1000, 2500];
-const MAX_WAIT_MS = 20_000;
+const RETRY_DELAY_MS = 1_000;
+/** If a provider asks for a longer pause than this, the demo result is shown instead. */
+const MAX_RETRY_WAIT_MS = 2_000;
+/** No request may keep the user waiting longer than this in total. */
+const DEADLINE_MS = 20_000;
 /** A model that just failed is skipped for this long, so later clicks stay fast. */
 const REST_MS = 5 * 60_000;
 /** How long the first model has before the fallback starts as well. */
-const HEAD_START_MS = 4_000;
+const HEAD_START_MS = 1_500;
 const MAX_CACHED_ANSWERS = 50;
 const MAX_REQUESTS_PER_MINUTE = 12;
 
@@ -46,24 +49,36 @@ function statusOf(error: unknown): number | null {
 
 const requestedWait = (error: unknown) =>
   typeof error === 'object' && error !== null && 'retryAfterMs' in error && typeof error.retryAfterMs === 'number'
-    ? Math.min(error.retryAfterMs, MAX_WAIT_MS)
+    ? error.retryAfterMs
     : 0;
+
+/** Google reports a used-up prepaid balance as a 429, but waiting never fixes it. */
+const isOutOfCredit = (error: unknown) =>
+  statusOf(error) === 402 || (statusOf(error) === 429 && error instanceof Error && /prepay|credits?\b/i.test(error.message));
+
+const isUnreadable = (error: unknown) => error instanceof z.ZodError || error instanceof SyntaxError;
 
 function reasonFor(error: unknown): FallbackReason {
   const status = statusOf(error);
+  if (isOutOfCredit(error)) return 'no-credit';
   if (status === 429 || status === 413) return 'rate-limit';
-  if (status === 402) return 'no-credit';
   if (status === 400 || status === 401 || status === 403) return 'refused';
-  if (error instanceof z.ZodError || error instanceof SyntaxError) return 'bad-response';
+  if (isUnreadable(error)) return 'bad-response';
   return 'offline';
 }
 
-const isKeyProblem = (error: unknown) => [401, 402, 403].includes(statusOf(error) ?? 0);
+/** Problems no retry or other model can fix: a refused key or app, no credit, or no connection at all. */
+function isHardFailure(error: unknown): boolean {
+  if (isOutOfCredit(error)) return true;
+  const status = statusOf(error);
+  return status === null ? !isUnreadable(error) : [400, 401, 403].includes(status);
+}
 
 interface ClientOptions {
   sleep?: (ms: number) => Promise<void>;
   limiter?: RateLimiter;
   headStartMs?: number;
+  deadlineMs?: number;
 }
 
 /** Adds caching, a request limit, a fallback model, retries, response checks, and a demo fallback to a connection. */
@@ -71,26 +86,26 @@ export function createAiClient({
   sleep = wait,
   limiter = createRateLimiter(MAX_REQUESTS_PER_MINUTE, 60_000),
   headStartMs = HEAD_START_MS,
+  deadlineMs = DEADLINE_MS,
 }: ClientOptions = {}) {
   const cache = createLruCache<{ text: string; model: string }>(MAX_CACHED_ANSWERS);
   const restingUntil = new Map<string, number>();
 
   async function withRetry(route: ModelRoute, request: GenerateRequest): Promise<string> {
-    for (const delay of RETRY_DELAYS_MS) {
-      try {
-        return await route.generate(request);
-      } catch (error) {
-        const status = statusOf(error);
-        if (status !== 429 && status !== 503) throw error;
-        await sleep(Math.max(delay, requestedWait(error)));
-      }
+    try {
+      return await route.generate(request);
+    } catch (error) {
+      const pause = Math.max(RETRY_DELAY_MS, requestedWait(error));
+      const isBusy = [429, 503].includes(statusOf(error) ?? 0);
+      if (!isBusy || isHardFailure(error) || pause > MAX_RETRY_WAIT_MS) throw error;
+      await sleep(pause);
+      return route.generate(request);
     }
-    return route.generate(request);
   }
 
   /**
    * Asks the first model. If it fails or is slow, the fallback joins in and the first good answer
-   * wins. A rejected key stops straight away, because no model would accept it.
+   * wins. A hard failure stops straight away, because no other model would do better.
    */
   async function callModels<T>([first, fallback]: ModelRoute[], request: GenerateRequest, read: (text: string) => T) {
     if (!first) throw new Error('No models are configured');
@@ -104,7 +119,7 @@ export function createAiClient({
     const firstAnswer = finish(first, first.generate(request));
     const [early] = await Promise.race([Promise.allSettled([firstAnswer]), wait(headStartMs).then(() => [null] as const)]);
     if (early?.status === 'fulfilled') return early.value;
-    if (early && isKeyProblem(early.reason)) throw early.reason;
+    if (early && isHardFailure(early.reason)) throw early.reason;
 
     restingUntil.set(first.model, Date.now() + REST_MS);
     const fallbackAnswer = finish(fallback, withRetry(fallback, request));
@@ -114,7 +129,7 @@ export function createAiClient({
     });
   }
 
-  return async function run<T>(task: AiTask<T>, { provider, routes }: Connection): Promise<AiResult<T>> {
+  return async function run<T>(task: AiTask<T>, { provider, routes, prepare }: Connection): Promise<AiResult<T>> {
     const cacheKey = hashText([provider, task.name, task.system, task.prompt].join('\n'));
     const read = (text: string) => task.schema.parse(JSON.parse(text));
     const saved = cache.get(cacheKey);
@@ -124,7 +139,13 @@ export function createAiClient({
     }
     try {
       const { $schema: _dialect, ...schema } = z.toJSONSchema(task.schema);
-      const { text, data, model } = await callModels(routes, { system: task.system, prompt: task.prompt, schema }, read);
+      const request = { system: task.system, prompt: task.prompt, schema };
+      const answer = async () => {
+        await prepare?.();
+        return callModels(routes, request, read);
+      };
+      const tooSlow = wait(deadlineMs).then(() => Promise.reject(new Error('No answer in time')));
+      const { text, data, model } = await Promise.race([answer(), tooSlow]);
       cache.set(cacheKey, { text, model });
       return { data, source: 'live', provider, model, cached: false, reason: null };
     } catch (error) {

@@ -50,10 +50,12 @@ SAFETY
 - **Demo mode:** takes over when no live model answers and is always labelled "Demo result"
 - **Sample 1 (standard case):** Rich Year, 27 entries from three file types, 2 locked
 - **Sample 2 (tricky edge case):** Thin Evidence, a 4-entry team log where every insight is Thin
-- **Fallback model:** if the first model fails or takes over 4 seconds, the second joins in and the first good answer wins
+- **Fallback model:** if the first model is busy or takes over 1.5 seconds, the second joins in and the first good answer wins
 - **Groq's 8,000 tokens a minute:** long notes are shortened, then entries are picked evenly across the year, and the app says how many it read
 - **Caching:** the 50 most recent answers are kept, and identical requests reuse the saved reply, labelled "saved copy"
-- **429 retry and fallback:** waits 1 second, then 2.5 seconds, then shows a labelled demo result with "Try live again"
+- **429 retry and fallback:** one retry after 1 to 2 seconds, then a labelled demo result with "Try live again"
+- **Hard failures:** a 400, 401, 402, 403, or lost connection goes straight to the demo result, with no retry
+- **Slow samples:** after 1.5 seconds a labelled demo reflection shows, then the live answer replaces it unless the user has started working
 - **Burst limit:** 12 live requests a minute, then a labelled demo result
 - **Untrusted data:** user text is wrapped in `<untrusted_...>` tags with angle brackets escaped
 - **Empty, 2-word, and gibberish handling:** empty cannot be submitted, gibberish gets a helpful message, very short input gets admissions instead of insights

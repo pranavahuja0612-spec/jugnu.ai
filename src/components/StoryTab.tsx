@@ -54,9 +54,9 @@ export function StoryTab({ workspace }: { workspace: Workspace }) {
   const copyStory = async (current: Story) => {
     try {
       await navigator.clipboard.writeText(exportStory(current, shareableInsights, 'txt'));
-      actions.setNotice('Story copied.');
+      actions.notify('Story copied.');
     } catch {
-      actions.setNotice('Copy was blocked. Use Download .txt instead.');
+      actions.notify('Copy was blocked. Use Download .txt instead.', true);
     }
   };
 

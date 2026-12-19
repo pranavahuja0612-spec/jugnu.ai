@@ -1,7 +1,7 @@
 import { FREE_MODELS } from '../config';
 import type { ProviderName } from '../types';
 import type { Generate } from './aiClient';
-import { geminiHosted, geminiWithKey, TIMEOUT_MS } from './gemini';
+import { geminiHosted, geminiWithKey, prepareHosted, TIMEOUT_MS } from './gemini';
 
 /** Keeps one request well inside the free plans and quick to answer. */
 const DEFAULT_ENTRY_TOKENS = 30_000;
@@ -19,6 +19,8 @@ export interface Connection {
   routes: ModelRoute[];
   /** Most tokens of entries to send in one request. */
   entryTokenBudget: number;
+  /** Loads what the provider needs, so a slow first download does not count against the first model. */
+  prepare?: () => Promise<unknown>;
 }
 
 /** An HTTP failure, with the wait the provider asked for. */
@@ -73,7 +75,7 @@ export function detectProvider(key: string): ProviderName | null {
   return key.startsWith('AIza') || key.startsWith('AQ.') ? 'Gemini' : null;
 }
 
-const hosted = connect('Gemini', geminiHosted);
+const hosted: Connection = { ...connect('Gemini', geminiHosted), prepare: prepareHosted };
 
 /** Hosted Gemini when there is no usable key. Otherwise the free models of the key's provider. */
 export function connectionFor(key = ''): Connection {

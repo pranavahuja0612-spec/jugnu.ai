@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ParseJob } from '../workers/parser.worker';
+import type { ParseJob, WorkerReply } from '../workers/parser.worker';
 import { readFile } from './fileReader';
-import { MAX_ENTRIES, parseContent, parseFile, type ParseResult } from './parser';
+import { MAX_ENTRIES, parseContent, parseFile } from './parser';
 
 /** A file whose stream hands out a fixed number of bytes at a time. */
 function chunkedFile(content: string, name: string, chunkBytes: number): File {
@@ -95,14 +95,18 @@ describe('readFile with a worker', () => {
     );
   }
   class FakeWorker {
-    onmessage: ((event: { data: ParseResult }) => void) | null = null;
+    onmessage: ((event: { data: WorkerReply }) => void) | null = null;
     onerror: (() => void) | null = null;
+    onmessageerror: (() => void) | null = null;
     terminate = terminate;
   }
 
   it('sends only the file and numbering, then ends the worker', async () => {
     stubWorker((worker, { file, numbering }) => {
-      void parseFile(file, numbering).then((data) => worker.onmessage?.({ data }));
+      void parseFile(file, numbering).then((result) => {
+        worker.onmessage?.({ data: { type: 'ready' } });
+        worker.onmessage?.({ data: { type: 'done', result } });
+      });
     });
     const existing = parseContent('2026-01-01 One', 'a.txt').entries;
     const { entries } = await readFile(new File(['2026-01-03 Three'], 'b.txt'), existing);
@@ -111,10 +115,29 @@ describe('readFile with a worker', () => {
     expect(terminate).toHaveBeenCalledOnce();
   });
 
-  it('parses directly when the worker fails', async () => {
-    stubWorker((worker) => worker.onerror?.());
+  it.each(['onerror', 'onmessageerror'] as const)('parses directly after %s', async (event) => {
+    stubWorker((worker) => worker[event]?.());
     const { entries } = await readFile(new File(['2026-01-03 Three'], 'b.txt'), []);
     expect(entries).toHaveLength(1);
     expect(terminate).toHaveBeenCalledOnce();
+  });
+
+  it('parses directly when the worker never starts', async () => {
+    stubWorker(() => undefined);
+    const { entries } = await readFile(new File(['2026-01-03 Three'], 'b.txt'), []);
+    expect(entries).toHaveLength(1);
+    expect(terminate).toHaveBeenCalledOnce();
+  });
+
+  it('parses directly when the browser refuses to create a worker', async () => {
+    vi.stubGlobal(
+      'Worker',
+      class {
+        constructor() {
+          throw new Error('blocked');
+        }
+      },
+    );
+    expect((await readFile(new File(['2026-01-03 Three'], 'b.txt'), [])).entries).toHaveLength(1);
   });
 });

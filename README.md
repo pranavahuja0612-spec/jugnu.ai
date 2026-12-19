@@ -10,7 +10,7 @@
 ## Try it in two minutes
 
 1. Open the app and choose **Try Rich Year**: a solo founder's year with 27 entries from a journal, a spreadsheet, and a project log. Two sensitive entries start locked.
-2. Open **Reflection**. The **Night Garden** shows how much you wrote about each part of life. Choose a plant to see its insights and entries. Every card shows exact quotes, dates, and how strong the evidence is.
+2. **Reflection** opens by itself. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. The **Night Garden** shows how much you wrote about each part of life. Choose a plant to see its insights and entries. Every card shows exact quotes, dates, and how strong the evidence is.
 3. Open **Ask & Reshape**. Ask "Which months drained me most, and why?", then challenge a conclusion you disagree with.
 4. Open **Plan**. Actions follow your corrected version.
 5. Open **Story**. The Privacy Check shows how many private items were left out. Lock something else and sharing switches off until you refresh the story.
@@ -52,7 +52,7 @@ Every result says where it came from and which model wrote it. Jugnu only calls 
 | Groq (own key) | `openai/gpt-oss-120b` | `openai/gpt-oss-20b` |
 | OpenRouter (own key) | `z-ai/glm-5.3:free` | `openrouter/free` |
 
-If the first model fails or takes longer than 4 seconds, the fallback starts too and the first good answer wins. The slow model then rests for five minutes. If both fail, the result is labelled **Demo result**.
+If the first model is busy or takes longer than 1.5 seconds, the fallback starts too and the first good answer wins. The slow model then rests for five minutes. A busy service gets one retry of at most 2 seconds. A refused key, used-up credit, or lost connection goes straight to a result labelled **Demo result**, and the badge at the top changes to **Demo Mode**.
 
 The two samples use prepared demo results. For your own notes, offline mode runs a small search engine in the browser (TF-IDF with cosine similarity, plus related concepts), so it can find "exhausted" when you ask what "drained" you. It quotes real entries and doesn't guess at causes.
 
@@ -60,7 +60,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 
 | Safeguard | What it does | Where |
 |---|---|---|
-| Web Worker with streaming reads | Files up to 15 MB are read in chunks and parsed away from the main thread, so the page stays responsive. A year can hold up to 5,000 entries, and the app says so if a file has more. If workers are unavailable, the same code runs directly. | `src/workers/parser.worker.ts`, `src/utils/fileReader.ts` |
+| Web Worker with streaming reads | Files up to 15 MB are read in chunks and parsed away from the main thread, so the page stays responsive. A year can hold up to 5,000 entries, and the app says so if a file has more. If a worker fails or does not start within 2 seconds, the same code runs directly. | `src/workers/parser.worker.ts`, `src/utils/fileReader.ts` |
 | Paged entry list | Shows 50 entries at a time, so a list of 5,000 stays light. | `src/components/EntryList.tsx` |
 | LRU answer cache | Repeated requests reuse a saved answer. Only the 50 most recently used are kept. | `src/services/aiClient.ts`, `src/utils/lruCache.ts` |
 | Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
@@ -77,7 +77,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 ## Accessibility
 
 - A skip link, a full keyboard tab pattern (arrow keys, Home, End), and visible focus
-- Status messages announced to screen readers
+- Status messages announced to screen readers, and problems announced at once as alerts
 - Evidence strength is always written in words, never shown by colour alone
 - Animation turns off when the device asks for reduced motion
 
@@ -94,7 +94,7 @@ npm install
 npm run dev
 ```
 
-No key is needed. To test another provider, open the app with `/?connect` at the end of the address and paste a Gemini, Groq, or OpenRouter key. It stays in memory until you refresh.
+No key is needed. To use another provider, choose the badge at the top right and paste a free Gemini, Groq, or OpenRouter key. It stays in memory until you refresh.
 
 ```bash
 npm test

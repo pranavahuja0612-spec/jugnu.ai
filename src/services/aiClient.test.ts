@@ -21,27 +21,51 @@ const using = (...models: Generate[]): Connection => ({
 });
 
 describe('createAiClient', () => {
-  it('uses the demo when every model is out of reach', async () => {
-    const offline = vi.fn<Generate>().mockRejectedValue(new Error('network'));
-    const result = await createAiClient({ sleep: noSleep })(task, using(offline, offline));
-    expect(result).toMatchObject({ data: { headline: 'demo' }, source: 'demo', model: null, reason: 'offline' });
+  it.each([
+    [400, 'refused'],
+    [401, 'refused'],
+    [402, 'no-credit'],
+    [403, 'refused'],
+    [undefined, 'offline'],
+  ])('goes straight to the demo on status %s, with no retry or second model', async (status, reason) => {
+    const first = vi.fn<Generate>().mockRejectedValue(Object.assign(new Error('blocked'), { status }));
+    const second = vi.fn<Generate>().mockResolvedValue(LIVE);
+    const sleep = vi.fn(noSleep);
+    const result = await createAiClient({ sleep })(task, using(first, second));
+    expect(result).toMatchObject({ data: { headline: 'demo' }, source: 'demo', model: null, reason });
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).not.toHaveBeenCalled();
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('treats a used-up prepaid balance as final, although it arrives as a 429', async () => {
+    const empty = vi.fn<Generate>().mockRejectedValue(Object.assign(new Error('Your prepayment credits are depleted'), { status: 429 }));
+    expect(await createAiClient({ sleep: noSleep })(task, using(empty, empty))).toMatchObject({ source: 'demo', reason: 'no-credit' });
+    expect(empty).toHaveBeenCalledOnce();
+  });
+
+  it('does not wait when the provider asks for a long pause', async () => {
+    const busy = vi.fn<Generate>().mockRejectedValue(Object.assign(new Error('Busy'), { status: 429, retryAfterMs: 30_000 }));
+    expect(await createAiClient({ sleep: noSleep })(task, using(busy))).toMatchObject({ source: 'demo', reason: 'rate-limit' });
+    expect(busy).toHaveBeenCalledOnce();
+  });
+
+  it('gives up at the deadline when nothing ever answers', async () => {
+    const silent = vi.fn<Generate>().mockReturnValue(new Promise<string>(() => undefined));
+    const run = createAiClient({ sleep: noSleep, deadlineMs: 5 });
+    expect(await run(task, using(silent, silent))).toMatchObject({ source: 'demo', reason: 'offline' });
+    const stuck = { ...using(silent), prepare: () => new Promise(() => undefined) };
+    expect(await run(task, stuck)).toMatchObject({ source: 'demo', reason: 'offline' });
   });
 
   it('moves to the fallback model, then rests the one that failed', async () => {
-    const first = vi.fn<Generate>().mockRejectedValue(new Error('timeout'));
+    const first = vi.fn<Generate>().mockRejectedValue(Object.assign(new Error('Overloaded'), { status: 503 }));
     const second = vi.fn<Generate>().mockResolvedValue(LIVE);
     const run = createAiClient({ sleep: noSleep });
     expect(await run(task, using(first, second))).toMatchObject({ source: 'live', model: 'model-2' });
     await run({ ...task, prompt: 'A different question' }, using(first, second));
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).toHaveBeenCalledTimes(2);
-  });
-
-  it('stops at once when the key has no credit', async () => {
-    const first = vi.fn<Generate>().mockRejectedValue(Object.assign(new Error('Pay'), { status: 402 }));
-    const second = vi.fn<Generate>().mockResolvedValue(LIVE);
-    expect(await createAiClient({ sleep: noSleep })(task, using(first, second))).toMatchObject({ source: 'demo', reason: 'no-credit' });
-    expect(second).not.toHaveBeenCalled();
   });
 
   it('generates identical input once and serves the second from cache', async () => {

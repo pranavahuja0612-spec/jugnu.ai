@@ -1,5 +1,5 @@
-import { X } from 'lucide-react';
-import { useState } from 'react';
+import { KeyRound, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { AskTab } from './components/AskTab';
 import { JugnuFigure } from './components/JugnuMascot';
 import { KeyDialog } from './components/KeyDialog';
@@ -11,9 +11,6 @@ import { Button, HasMovedContext } from './components/ui';
 import { YearTab } from './components/YearTab';
 import { useWorkspace, type TaskName, type Workspace } from './hooks/useWorkspace';
 
-/** The key button only appears at /?connect, so visitors never see it. */
-const OWNER_MODE = new URLSearchParams(window.location.search).has('connect');
-
 const BUSY_TEXT: Record<TaskName, string> = {
   reflection: 'Jugnu is reading your year…',
   answer: 'Jugnu is looking through your entries…',
@@ -24,20 +21,16 @@ const BUSY_TEXT: Record<TaskName, string> = {
 
 function EmptyYear({ workspace }: { workspace: Workspace }) {
   const { openSample, openTab } = workspace.actions;
-  const trySample = (id: 'rich' | 'thin') => {
-    openSample(id);
-    void openTab(workspace.tab);
-  };
   return (
     <div className="max-w-3xl space-y-6">
       <JugnuFigure state="dim" className="size-32" />
       <h2 className="font-display text-4xl font-extrabold sm:text-5xl">Nothing to light up yet</h2>
       <p className="text-xl text-muted">Bring some notes first, or open a sample year to see how this works.</p>
       <div className="flex flex-wrap gap-4">
-        <Button variant="primary" onClick={() => trySample('rich')}>
+        <Button variant="primary" onClick={() => void openSample('rich')}>
           Try Rich Year
         </Button>
-        <Button onClick={() => trySample('thin')}>Try Thin Evidence</Button>
+        <Button onClick={() => void openSample('thin')}>Try Thin Evidence</Button>
         <Button onClick={() => void openTab('year')}>Add my own notes</Button>
       </div>
     </div>
@@ -48,6 +41,16 @@ function CurrentTab({ workspace }: { workspace: Workspace }) {
   const { tab, entries, reflection, plan, story, busy } = workspace;
   if (tab === 'year') return <YearTab workspace={workspace} />;
   if (entries.length === 0) return <EmptyYear workspace={workspace} />;
+  if (!reflection && busy.length === 0) {
+    return (
+      <div className="max-w-3xl space-y-6">
+        <h2 className="font-display text-4xl font-extrabold">This step did not finish</h2>
+        <Button variant="primary" onClick={() => void workspace.actions.openTab(tab)}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
   const isWaiting =
     !reflection || (tab === 'plan' && !plan && busy.includes('plan')) || (tab === 'story' && !story && busy.includes('story'));
   if (isWaiting) {
@@ -64,15 +67,41 @@ function CurrentTab({ workspace }: { workspace: Workspace }) {
   return <StoryTab workspace={workspace} />;
 }
 
+const BADGE = {
+  live: { text: (provider: string) => `Live ${provider}`, look: 'border-amber text-amber' },
+  waiting: { text: (provider: string) => `${provider} is reading…`, look: 'border-line text-cream' },
+  demo: { text: () => 'Demo Mode (Click to add free key)', look: 'border-coral text-coral' },
+};
+
+function NoticeText({ text, onDismiss }: { text: string; onDismiss: () => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <p>{text}</p>
+      <button type="button" aria-label="Dismiss message" className="cursor-pointer p-1" onClick={onDismiss}>
+        <X aria-hidden size={24} />
+      </button>
+    </div>
+  );
+}
+
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, reflection, connection, actions } = workspace;
+  const { tab, busy, notice, reflection, lastSource, connection, actions } = workspace;
   const [isKeyOpen, setIsKeyOpen] = useState(false);
-  const showsLive = reflection?.provenance.source !== 'demo';
+  const badge = BADGE[reflection?.provenance.reason === 'waiting' ? 'waiting' : (lastSource ?? 'live')];
   const currentTask = busy[0];
   // The first page load must leave focus at the top, so the skip link comes first.
   const [hasMoved, setHasMoved] = useState(false);
   if (tab !== 'year' && !hasMoved) setHasMoved(true);
+
+  // A step opened from further down the page starts at its own top, not halfway through.
+  const steps = useRef<HTMLDivElement>(null);
+  const lastTab = useRef(tab);
+  useEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    if (steps.current && steps.current.getBoundingClientRect().top < 0) steps.current.scrollIntoView();
+  }, [tab]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-8">
@@ -90,28 +119,34 @@ export function App() {
             <p className="mt-1 text-lg text-muted">Your year, in honest light</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <span className={`border-2 px-3 py-2 text-base font-bold ${showsLive ? 'border-amber text-amber' : 'border-line text-cream'}`}>
-            {showsLive ? `Live ${connection.provider}` : 'Demo mode'}
-          </span>
-          {OWNER_MODE && (
-            <Button size="small" onClick={() => setIsKeyOpen(true)}>
-              API key
-            </Button>
-          )}
-        </div>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setIsKeyOpen(true)}
+          className={`inline-flex min-h-11 cursor-pointer items-center gap-2 border-2 px-3 py-2 text-base font-bold hover:border-cream hover:text-cream ${badge.look}`}
+        >
+          <KeyRound aria-hidden size={18} />
+          {badge.text(connection.provider)}
+          <span className="sr-only">. Change AI key</span>
+        </button>
       </header>
 
-      <StepTabs current={tab} onOpen={(id) => void actions.openTab(id)} />
+      {notice?.isProblem && (
+        <div role="alert" className="no-print sticky top-0 z-20 mb-4 border-2 border-coral bg-night p-4 text-lg font-bold">
+          <NoticeText text={notice.text} onDismiss={actions.clearNotice} />
+        </div>
+      )}
 
-      <div role="status" aria-live="polite" className="no-print">
-        {currentTask && <p className="mt-4 text-lg text-amber">{BUSY_TEXT[currentTask]}</p>}
-        {notice && (
-          <div className="mt-4 flex items-start justify-between gap-4 border-2 border-coral p-4 text-lg">
-            <p>{notice}</p>
-            <button type="button" aria-label="Dismiss message" className="cursor-pointer p-1" onClick={() => actions.setNotice(null)}>
-              <X aria-hidden size={24} />
-            </button>
+      <div ref={steps}>
+        <StepTabs current={tab} onOpen={(id) => void actions.openTab(id)} />
+      </div>
+
+      {/* Sticks on the first step, so loading a sample from further down the page is still visible. */}
+      <div role="status" aria-live="polite" className={`no-print z-10 ${tab === 'year' ? 'sticky top-0' : ''}`}>
+        {(currentTask || (notice && !notice.isProblem)) && (
+          <div className="mt-4 space-y-1 border-2 border-amber bg-surface p-4 text-lg">
+            {notice && !notice.isProblem && <NoticeText text={notice.text} onDismiss={actions.clearNotice} />}
+            {currentTask && <p className="text-amber">{BUSY_TEXT[currentTask]}</p>}
           </div>
         )}
       </div>
@@ -133,8 +168,8 @@ export function App() {
         <KeyDialog
           onClose={() => setIsKeyOpen(false)}
           onConnect={(next) => {
-            actions.connect(next);
             setIsKeyOpen(false);
+            void actions.connect(next);
           }}
         />
       )}
