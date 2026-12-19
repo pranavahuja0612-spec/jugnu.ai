@@ -61,6 +61,16 @@
 - [ ] USER: register the key in Firebase App Check with the secret key
 - [ ] Turn on App Check enforcement once live requests are verified
 
+## 3D Night Garden (scope extended by the user)
+- [x] Seven life areas and growth engine
+- [x] 3D garden with flat fallback
+- [x] Dares that bloom landmarks
+- [x] Procedural sound
+- [x] Twilight shell
+- [x] Tests and build pass
+- [ ] Deployed to Firebase Hosting
+- [ ] Checked on a real phone
+
 # Main Round Phases
 
 ## Phase 1 (0:00-0:20): Decode and lock scope

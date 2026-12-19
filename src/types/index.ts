@@ -1,4 +1,5 @@
-export const LIFE_AREAS = ['people', 'work', 'rest', 'money', 'joy', 'growth'] as const;
+/** The seven parts of life. Each has one landmark in the Night Garden. */
+export const LIFE_AREAS = ['people', 'mental', 'physical', 'money', 'work', 'joy', 'growth'] as const;
 export type LifeArea = (typeof LIFE_AREAS)[number];
 
 export const CONFIDENCE_LEVELS = ['thin', 'moderate', 'strong'] as const;
@@ -70,6 +71,65 @@ export interface PlanAction {
   quarter: Quarter;
   insightId: string;
 }
+
+/** A plan action the user can commit to. Keeping it makes its landmark bloom. */
+export interface Dare extends PlanAction {
+  key: string;
+  area: LifeArea;
+  isCommitted: boolean;
+}
+
+/** 1 is dormant, 2 is sprouting, 3 is flourishing. */
+export type Tier = 1 | 2 | 3;
+
+/** How the supporting entries read overall. */
+export type MoodTone = 'quiet' | 'strained' | 'steady' | 'bright';
+
+/** A good moment in the user's own words. */
+export interface Keepsake {
+  entryId: string;
+  date: string | null;
+  quote: string;
+}
+
+/** Everything one landmark shows. Worked out by code from the entries, insights, and kept dares. */
+export interface GardenZone {
+  area: LifeArea;
+  /** What the garden shows now: the evidence tier, plus any dares the user has committed to. */
+  tier: Tier;
+  /** What the past year supports on its own. Dares never change it. */
+  evidenceTier: Tier;
+  /** Where the landmark would be if every dare here were kept. */
+  forecastTier: Tier;
+  tone: MoodTone;
+  moodLabel: string;
+  forecastMoodLabel: string;
+  confidence: Confidence;
+  isFoggy: boolean;
+  hasHiddenPath: boolean;
+  fireflyCount: number;
+  keepsakes: Keepsake[];
+  entryCount: number;
+  supportCount: number;
+  insightCount: number;
+  lockedCount: number;
+  dareCount: number;
+  tendedCount: number;
+  hasReshaped: boolean;
+}
+
+export interface GardenState {
+  /** One zone per life area, in LIFE_AREAS order. */
+  zones: GardenZone[];
+  /** Locked entries and locked insights, kept in the Secret Jar. */
+  jarCount: number;
+  /** True when an entry mentions grief, loss, or crisis. Nothing is celebrated then. */
+  isTender: boolean;
+}
+
+/** What the garden is showing: the year's evidence, or where the dares could lead. */
+export type GardenView = 'year' | 'ahead';
+export type GardenFocus = LifeArea | 'jar' | null;
 
 export interface StoryChapter {
   insightId: string;

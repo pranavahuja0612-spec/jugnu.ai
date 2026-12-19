@@ -28,7 +28,7 @@ export const DEMO_REFLECTIONS: Record<SampleId, DemoReflection> = {
         title: 'Long months cost you sleep, sport, and patience',
         finding:
           'February and March ran to 212 and 246 hours. In those same months you skipped badminton, slept five hours, and snapped at Papa.',
-        lifeArea: 'rest',
+        lifeArea: 'physical',
         confidence: 'strong',
         evidence: [
           cite('E2', 'Skipped badminton for the third week.'),
@@ -113,7 +113,7 @@ export const DEMO_REFLECTIONS: Record<SampleId, DemoReflection> = {
         title: 'April was when you had to slow down',
         finding:
           'You were told to take two weeks off and took three days. Working hours then fell from 251 in April to 182 in May.',
-        lifeArea: 'rest',
+        lifeArea: 'mental',
         confidence: 'strong',
         evidence: [
           cite('E4', 'told me to take two weeks off. I took three days.'),

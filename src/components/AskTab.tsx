@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { STARTER_QUESTIONS } from '../data/demoResults';
 import type { Workspace } from '../hooks/useWorkspace';
-import type { Answer, Provenance } from '../types';
+import type { Answer, LifeArea, Provenance } from '../types';
+import { AREA_LABEL, countLabel, LANDMARK_NAME } from '../utils/labels';
 import { JugnuMascot } from './JugnuMascot';
 import { Button, ConfidenceBadge, EvidenceList, SourceTag, TabHeading } from './ui';
 
@@ -122,9 +123,40 @@ function ReshapeForm({ workspace }: { workspace: Workspace }) {
   );
 }
 
+/** Says why the mist is there and what can really lift it. */
+function MistHelp({ area, workspace }: { area: LifeArea; workspace: Workspace }) {
+  const { garden, actions } = workspace;
+  const zone = garden?.zones.find((item) => item.area === area);
+  if (!zone) return null;
+  return (
+    <section aria-label={`Clearing the mist around ${AREA_LABEL[area]}`} className="space-y-4 border-2 border-amber bg-surface p-6">
+      {zone.isFoggy ? (
+        <>
+          <h3 className="font-display text-3xl font-extrabold">Clear the mist over the {LANDMARK_NAME[area]}</h3>
+          <p className="max-w-3xl text-lg">
+            {countLabel(zone.supportCount, 'entry supports', 'entries support')} what Jugnu says about{' '}
+            {AREA_LABEL[area].toLowerCase()}. Tell Jugnu what it got wrong or missed. The mist lifts when two or more of your own
+            entries back it up.
+          </p>
+        </>
+      ) : (
+        <h3 className="font-display text-3xl font-extrabold">The mist has lifted from the {LANDMARK_NAME[area]}</h3>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button size="small" variant="primary" onClick={() => void actions.openTab('reflection')}>
+          Back to the garden
+        </Button>
+        <Button size="small" onClick={() => void actions.openTab('year')}>
+          Add a note about it
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export function AskTab({ workspace }: { workspace: Workspace }) {
-  const { answers, entries, busy, actions } = workspace;
-  const [question, setQuestion] = useState('');
+  const { answers, entries, busy, mistArea, actions } = workspace;
+  const [question, setQuestion] = useState(mistArea ? `What do my notes say about ${AREA_LABEL[mistArea].toLowerCase()}?` : '');
   const privateIds = useMemo(() => new Set(entries.filter((entry) => entry.isPrivate).map((entry) => entry.id)), [entries]);
   const isBusy = busy.includes('answer');
 
@@ -136,6 +168,7 @@ export function AskTab({ workspace }: { workspace: Workspace }) {
   return (
     <div className="space-y-10">
       <TabHeading title="Ask, or push back" lead="Question your year. If a conclusion is wrong, say so and it changes." />
+      {mistArea && <MistHelp area={mistArea} workspace={workspace} />}
       <div className="grid items-start gap-10 lg:grid-cols-[3fr_2fr]">
         <section aria-labelledby="ask-title" className="space-y-6">
           <h3 id="ask-title" className="font-display text-3xl font-extrabold">

@@ -16,6 +16,8 @@ const BLIND_SPOT_QUESTION = STARTER_QUESTIONS[2];
 const TEAM_TERMS = /\b(team|we|our|sprint|retro)\b/i;
 /** Hits scoring below this share of the best hit are too weak to show. */
 const MIN_RELATIVE_SCORE = 0.35;
+/** One shared word is a coincidence, so an entry needs this many to back up the user's account. */
+const MIN_SHARED_WORDS = 2;
 const CONCEPT_QUERY = { strain: 'exhausted stress late', lift: 'laughed proud calm', change: 'quit started moved' };
 /** Ideas with their own findings, so their words are not themes as well. */
 const MOOD_CONCEPTS = new Set<Concept>(['strain', 'lift', 'change']);
@@ -110,7 +112,7 @@ function countedInsights(entries: Entry[]): InsightDraft[] {
       kind: 'pattern',
       title: heavy.length === 1 ? 'One entry reads as heavy' : 'Some stretches read as heavy',
       finding: `Wording close to strain, delay, or loss comes up in ${heavy.length} of ${entryCount(total)}.`,
-      lifeArea: 'rest',
+      lifeArea: 'mental',
       confidence: confidenceFor(heavy.length),
       evidence: refs(heavy),
     });
@@ -233,13 +235,24 @@ export function demoAnswer(question: string, entries: Entry[]): AnswerDraft {
   };
 }
 
-export function demoReshape(insight: Insight, note: string): ReshapeDraft {
+/** Follows the user's account, and looks for open entries whose wording backs it up. */
+export function demoReshape(insight: Insight, note: string, entries: Entry[] = []): ReshapeDraft {
   const firstSentence = note.trim().split(/(?<=[.!?])\s/)[0] ?? note;
+  const cited = new Set(insight.evidence.map((item) => item.entryId));
+  const noteWords = new Set(analyseText(note).terms);
+  const sharedWords = (entry: Entry) => new Set(analyseText(entry.text).terms.filter((term) => noteWords.has(term))).size;
+  const backing = findRelated(note, entries)
+    .map((hit) => hit.entry)
+    .filter((entry) => !entry.isPrivate && !cited.has(entry.id) && sharedWords(entry) >= MIN_SHARED_WORDS)
+    .slice(0, 2);
   return {
     title: firstSentence.length > 80 ? `${firstSentence.slice(0, 77).trimEnd()}…` : firstSentence.replace(/\.$/, ''),
-    finding: 'This now follows your account. The entries below don’t confirm it on their own yet.',
-    confidence: insight.confidence === 'strong' ? 'moderate' : 'thin',
-    evidence: insight.evidence.map(({ entryId, quote }) => ({ entryId, quote })),
+    finding:
+      backing.length > 0
+        ? `This now follows your account. ${countLabel(backing.length, 'more entry uses', 'more entries use')} similar words.`
+        : 'This now follows your account. The entries below don’t confirm it on their own yet.',
+    confidence: insight.confidence === 'strong' || backing.length > 0 ? 'moderate' : 'thin',
+    evidence: [...insight.evidence.map(({ entryId, quote }) => ({ entryId, quote })), ...refs(backing)],
   };
 }
 
@@ -247,7 +260,8 @@ const PLAN_TYPE: Record<Insight['kind'], ActionType> = { pattern: 'protect', tur
 const PLAN_SUBJECT: Record<LifeArea, string> = {
   people: 'time with the people you wrote about',
   work: 'one weekly review of what is finished',
-  rest: 'one full day off every week',
+  mental: 'ten quiet minutes at the end of each day',
+  physical: 'one full day off every week',
   money: 'a 15-minute money check each month',
   joy: 'one thing each month just for fun',
   growth: 'one monthly note about what you want',

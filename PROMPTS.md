@@ -3,17 +3,19 @@
 ## Build-Time Prompts
 <!-- The strongest prompts used to design and build the app. Copy the block below for each one. -->
 
-### [Prompt name]
-- **Phase:**
-- **Goal:**
-- **Prompt:**
-- **Why it worked:**
+### Night Garden centrepiece
+- **Phase:** Main Round
+- **Goal:** Turn evidence strength and plan commitments into a 3D garden without breaking the trust rules
+- **Prompt:** Build a lazy-loaded Three.js 3D Night Garden as the default Reflection view with seven landmarks around a campfire and a Secret Jar for locked items, backed by a pure state function where mist marks thin evidence and blind spots show a hidden path. Keep evidence tiers separate from plan dares so committing to a dare raises the shown tier by one without changing the evidence tier or confidence badge, and hide keepsakes in every landmark when any entry mentions grief, loss, or crisis. Add a toggle between This Year (Evidence) and Year Ahead (Garden Forecast), procedural Web Audio sound that stays silent until Play is pressed, and a flat SVG fallback when WebGL is missing or fails.
+- **Why it worked:** Guardrails first, a pure testable state function before any graphics, and a fallback for every browser limit.
 
 ## Runtime Gemini System Prompt & Rules
 
 - **Model:** free tier only. `gemini-3.8-flash`, then `gemini-3.5-flash-lite`, through Firebase AI Logic. Groq and OpenRouter free models with your own key
 - **Source of truth:** `src/services/prompts.ts` (wording) and `src/services/schemas.ts` (response shapes)
 - **Five tasks, each with its own strict schema:** reflection, answer, reshape, plan, story
+- **Seven life areas:** `people`, `mental`, `physical`, `money`, `work`, `joy`, `growth`. The reflection prompt defines each one so tags stay consistent
+- **Plan dares:** the plan prompt asks for small dares the user can tick off, and names one insight per life area that must get one
 
 ```text
 You are Jugnu, a small firefly who helps a person or team look back at their year honestly.

@@ -1,13 +1,37 @@
-import type { ActionType, FallbackReason, InsightKind, LifeArea } from '../types';
+import type { ActionType, FallbackReason, InsightKind, LifeArea, Tier } from '../types';
 
 export const AREA_LABEL: Record<LifeArea, string> = {
   people: 'People',
-  work: 'Work',
-  rest: 'Rest',
+  mental: 'Mind',
+  physical: 'Body',
   money: 'Money',
+  work: 'Work',
   joy: 'Joy',
   growth: 'Growth',
 };
+
+/** What each area covers. Also sent to the model, so tags mean the same thing everywhere. */
+export const AREA_DETAIL: Record<LifeArea, string> = {
+  people: 'Relationships and connection',
+  mental: 'Mental health and calm',
+  physical: 'Physical health, sleep, and energy',
+  money: 'Budgeting, cash flow, and stability',
+  work: 'Work, craft, and focus',
+  joy: 'Joy and play',
+  growth: 'Growth and learning',
+};
+
+export const LANDMARK_NAME: Record<LifeArea, string> = {
+  people: 'Central Campfire',
+  mental: 'Moonlit Pond',
+  physical: 'Terraced Greenhouse',
+  money: 'Banyan Tree',
+  work: 'Timber Workshop',
+  joy: 'Garden Swing',
+  growth: 'Lantern Trail',
+};
+
+export const TIER_LABEL: Record<Tier, string> = { 1: 'Dormant', 2: 'Sprouting', 3: 'Flourishing' };
 
 export const KIND_LABEL: Record<InsightKind, { title: string; hint: string }> = {
   pattern: { title: 'Patterns', hint: 'What kept happening' },

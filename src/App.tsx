@@ -1,4 +1,4 @@
-import { KeyRound, X } from 'lucide-react';
+import { KeyRound, Lock, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AskTab } from './components/AskTab';
 import { JugnuFigure } from './components/JugnuMascot';
@@ -7,9 +7,13 @@ import { PlanTab } from './components/PlanTab';
 import { ReflectionTab } from './components/ReflectionTab';
 import { STEP_PANEL_ID, StepTabs, stepTabId } from './components/StepTabs';
 import { StoryTab } from './components/StoryTab';
+import { SoundscapeControl } from './components/SoundscapeControl';
+import { TwilightBackdrop } from './components/TwilightBackdrop';
 import { Button, HasMovedContext } from './components/ui';
 import { YearTab } from './components/YearTab';
+import { useGardenChimes } from './hooks/useGardenChimes';
 import { useWorkspace, type TaskName, type Workspace } from './hooks/useWorkspace';
+import { createAmbientAudio } from './services/ambientAudio';
 
 const BUSY_TEXT: Record<TaskName, string> = {
   reflection: 'Jugnu is reading your year…',
@@ -86,8 +90,11 @@ function NoticeText({ text, onDismiss }: { text: string; onDismiss: () => void }
 
 export function App() {
   const workspace = useWorkspace();
-  const { tab, busy, notice, reflection, lastSource, connection, actions } = workspace;
+  const { tab, busy, notice, entries, insights, reflection, garden, lastSource, connection, actions } = workspace;
   const [isKeyOpen, setIsKeyOpen] = useState(false);
+  const [audio] = useState(createAmbientAudio);
+  useGardenChimes(garden, audio);
+  const jarCount = [...entries, ...insights].filter((item) => item.isPrivate).length;
   const badge = BADGE[reflection?.provenance.reason === 'waiting' ? 'waiting' : (lastSource ?? 'live')];
   const currentTask = busy[0];
   // The first page load must leave focus at the top, so the skip link comes first.
@@ -105,6 +112,7 @@ export function App() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-8">
+      <TwilightBackdrop />
       <a
         href="#main-content"
         className="no-print absolute top-4 left-4 z-10 -translate-y-24 bg-cream px-6 py-3 text-lg font-bold text-night focus:translate-y-0"
@@ -119,16 +127,22 @@ export function App() {
             <p className="mt-1 text-lg text-muted">Your year, in honest light</p>
           </div>
         </div>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setIsKeyOpen(true)}
-          className={`inline-flex min-h-11 cursor-pointer items-center gap-2 border-2 px-3 py-2 text-base font-bold hover:border-cream hover:text-cream ${badge.look}`}
-        >
-          <KeyRound aria-hidden size={18} />
-          {badge.text(connection.provider)}
-          <span className="sr-only">. Change AI key</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <SoundscapeControl audio={audio} onProblem={(message) => actions.notify(message, true)} />
+          <p className="inline-flex min-h-11 items-center gap-2 border-2 border-private bg-surface px-3 text-base font-bold text-private">
+            <Lock aria-hidden size={18} /> Secret Jar: {jarCount}
+          </p>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setIsKeyOpen(true)}
+            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 border-2 bg-surface px-3 py-2 text-base font-bold hover:border-cream hover:text-cream ${badge.look}`}
+          >
+            <KeyRound aria-hidden size={18} />
+            {badge.text(connection.provider)}
+            <span className="sr-only">. Change AI key</span>
+          </button>
+        </div>
       </header>
 
       {notice?.isProblem && (
@@ -137,7 +151,7 @@ export function App() {
         </div>
       )}
 
-      <div ref={steps}>
+      <div ref={steps} className="bg-night">
         <StepTabs current={tab} onOpen={(id) => void actions.openTab(id)} />
       </div>
 

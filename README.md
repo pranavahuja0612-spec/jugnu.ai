@@ -10,9 +10,9 @@
 ## Try it in two minutes
 
 1. Open the app and choose **Try Rich Year**: a solo founder's year with 27 entries from a journal, a spreadsheet, and a project log. Two sensitive entries start locked.
-2. **Reflection** opens by itself. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. The **Night Garden** shows how much you wrote about each part of life. Choose a plant to see its insights and entries. Every card shows exact quotes, dates, and how strong the evidence is.
+2. **Reflection** opens by itself on the **Night Garden**, a 3D island with seven landmarks around a campfire and a Secret Jar for locked items. One button switches to **Evidence List**. If the live answer takes longer than 1.5 seconds, a labelled demo result shows first and the live one replaces it. Choose a landmark to see its insights, exact quotes, dates, and evidence strength, or toggle between **This Year (Evidence)** and **Year Ahead (Garden Forecast)**. Misty landmarks have a **Clear Mist with Jugnu** button that opens **Ask & Reshape**.
 3. Open **Ask & Reshape**. Ask "Which months drained me most, and why?", then challenge a conclusion you disagree with.
-4. Open **Plan**. Actions follow your corrected version.
+4. Open **Plan**. Actions follow your corrected version. Commit to a dare in **Plan** or in a landmark drawer to raise that landmark's shown tier by one without changing its evidence tier or confidence badge.
 5. Open **Story**. The Privacy Check shows how many private items were left out. Lock something else and sharing switches off until you refresh the story.
 6. Go back and choose **Try Thin Evidence**: four short team notes. Jugnu says what it can't conclude.
 
@@ -23,7 +23,7 @@
 | Make sense of whatever the user brings | Reads `.csv`, `.txt`, `.md`, `.ics`, `.json`, and pasted notes |
 | Patterns, turning points, blind spots | Three groups of structured cards |
 | Every insight tied to specific evidence | The app looks up each quote by entry ID and shows the user's own words |
-| Blind spots you can see | The Night Garden lights six parts of life by how much was written, never by how well they went |
+| Blind spots you can see | The Night Garden lights seven landmarks around a campfire plus the Secret Jar for locked items, based on evidence strength and kept dares, never on how well life went. Mist marks thin evidence and blind spots show a hidden path |
 | Plain admission when evidence is thin | A "Plain admission" panel, plus Strong, Moderate, and Thin badges |
 | Ask anything | Question box with three starters and evidence-backed answers |
 | Challenge or reshape conclusions | Corrected cards are marked "Reshaped by you" and update the Plan and Story |
@@ -65,6 +65,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 | LRU answer cache | Repeated requests reuse a saved answer. Only the 50 most recently used are kept. | `src/services/aiClient.ts`, `src/utils/lruCache.ts` |
 | Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
 | Loaded when needed | The Gemini and Firebase code downloads only when first used. | `src/services/gemini.ts` |
+| Lazy 3D garden | Three.js downloads only when the garden opens. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
 
 ## Security
 
@@ -73,13 +74,15 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 - **Request limit.** A sliding window allows 12 live requests a minute in each tab (`src/utils/rateLimiter.ts`).
 - **Prompt injection defence.** User text goes inside `<untrusted_...>` blocks with angle brackets escaped, so a note can't close the block and pose as instructions.
 - **Security headers.** A strict Content-Security-Policy, plus `nosniff`, frame blocking, and a referrer policy, in `firebase.json`.
+- **No outside assets.** All 3D shapes, textures, and Web Audio sound are built in code with no external textures, models, or audio files, so the Content-Security-Policy did not need loosening.
 
 ## Accessibility
 
 - A skip link, a full keyboard tab pattern (arrow keys, Home, End), and visible focus
 - Status messages announced to screen readers, and problems announced at once as alerts
 - Evidence strength is always written in words, never shown by colour alone
-- Animation turns off when the device asks for reduced motion
+- Animation turns off when the device asks for reduced motion, including stopping the 3D garden animation loop
+- Without WebGL, or if 3D fails, a flat SVG drawing of the same garden appears, and the landmark buttons work the same
 
 ## What to know about privacy
 
@@ -101,11 +104,11 @@ npm test
 npm run build
 ```
 
-The tests cover parsing, quotes, privacy, the AI client, rate limits, the token budget, and offline search. `src/App.integration.test.tsx` runs the main workflows through the real interface.
+The tests cover parsing, quotes, privacy, the AI client, rate limits, the token budget, offline search, garden growth rules, 3D geometry, and sound. `src/App.integration.test.tsx` runs the main workflows through the real interface.
 
 ## Built with
 
-React, TypeScript, Vite, Tailwind CSS, Google Gemini through Firebase AI Logic and `@google/genai`, Zod, Vitest, and Firebase Hosting. The mascot is original and follows the simple style rules of the MIT-licensed [ip-as-logo](https://github.com/s1dashu/ip-as-logo-skill) project.
+React, TypeScript, Vite, Tailwind CSS, Three.js, Google Gemini through Firebase AI Logic and `@google/genai`, Zod, Vitest, and Firebase Hosting. The mascot is original and follows the simple style rules of the MIT-licensed [ip-as-logo](https://github.com/s1dashu/ip-as-logo-skill) project.
 
 | Folder | What it holds |
 |---|---|

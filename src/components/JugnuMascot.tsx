@@ -1,10 +1,10 @@
 export type MascotState = 'bright' | 'dim' | 'tilt' | 'private';
 
 const LOOK: Record<MascotState, { sky: string; glow: string; text: string }> = {
-  bright: { sky: '#31434a', glow: '#ffb938', text: 'border-amber text-amber' },
-  dim: { sky: '#252d32', glow: '#80673a', text: 'border-muted text-cream' },
+  bright: { sky: '#2c3c63', glow: '#ffb938', text: 'border-amber text-amber' },
+  dim: { sky: '#1d2846', glow: '#80673a', text: 'border-muted text-cream' },
   tilt: { sky: '#8a3d22', glow: '#ffb938', text: 'border-coral text-coral' },
-  private: { sky: '#34505f', glow: '#34505f', text: 'border-private text-private' },
+  private: { sky: '#31507a', glow: '#31507a', text: 'border-private text-private' },
 };
 
 /** Jugnu, an original firefly: one rounded body, two colours, peeking in from the lower left. */

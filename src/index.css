@@ -1,12 +1,13 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-night: #14191c;
-  --color-surface: #1e2529;
-  --color-raised: #2a3338;
-  --color-line: #77858d;
+  /* Flat ink blue, lit by amber. No gradients. */
+  --color-night: #0f1730;
+  --color-surface: #18223f;
+  --color-raised: #243152;
+  --color-line: #7f8cab;
   --color-cream: #f6ecd6;
-  --color-muted: #c3bfb0;
+  --color-muted: #c6c9d4;
   --color-amber: #ffb938;
   --color-coral: #ff9d78;
   --color-private: #a9cbe0;
@@ -39,7 +40,45 @@
   }
 }
 
+/* Each dot is one star. The pattern repeats, so no image is needed. */
+.twilight {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgb(246 236 214 / 55%) 1px, transparent 1.6px),
+    radial-gradient(circle at 73% 9%, rgb(246 236 214 / 40%) 1px, transparent 1.6px),
+    radial-gradient(circle at 41% 62%, rgb(200 214 245 / 45%) 1px, transparent 1.6px),
+    radial-gradient(circle at 88% 74%, rgb(246 236 214 / 50%) 1.2px, transparent 1.8px),
+    radial-gradient(circle at 27% 91%, rgb(200 214 245 / 35%) 1px, transparent 1.6px);
+  background-size: 340px 340px, 460px 420px, 390px 510px, 530px 470px, 610px 560px;
+}
+.firefly {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-amber);
+  box-shadow: 0 0 14px 4px rgb(255 185 56 / 35%);
+  opacity: 0.45;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .firefly {
+    animation: drift 15s ease-in-out infinite;
+  }
+  @keyframes drift {
+    0%,
+    100% {
+      transform: translate(0, 0);
+      opacity: 0.15;
+    }
+    35% {
+      transform: translate(26px, -34px);
+      opacity: 0.6;
+    }
+    70% {
+      transform: translate(-18px, -12px);
+      opacity: 0.25;
+    }
+  }
   .jugnu-glow {
     animation: glow 2.8s ease-in-out infinite;
   }

@@ -7,9 +7,10 @@ export const SENSITIVE_TERMS =
 const AREA_TERMS: Record<LifeArea, RegExp> = {
   work: /\b(hours worked|work\w*|ship\w*|launch\w*|project\w*|clients?|releases?|testing|sprint\w*|meetings?|products?|customers?|features?|bugs?|deadline\w*|demo|kickoff|agency|shops?|laptop)\b/gi,
   people: /\b(friends?|family|papa|mummy|mom|mum|dad|mother|father|brother|sister|wife|husband|partner|cousin|team\w*|introduc\w*|together)\b/gi,
-  rest: /\b(sleep\w*|slept|rest\w*|days off|walk\w*|holiday\w*|vacation|burnout|doctor|exhaust\w*|tired|weekend)\b/gi,
+  mental: /\b(burn(?:ed|t)?[- ]?out|anxi\w*|stress\w*|overwhelm\w*|depress\w*|therap\w*|counsel\w*|mental\w*|moods?|worr\w*|scared|panic\w*|lonel\w*|calm\w*|peaceful|meditat\w*|mindful\w*|overthink\w*|snapped)\b/gi,
+  physical: /\b(sleep\w*|slept|rest(?:ed|ing|ful)|(?<!the )rest|days off|walk\w*|exhaust\w*|tired|doctor|hospital|sick|illness|fever|headaches?|injur\w*|health\w*|energy|gym|yoga|badminton|cricket|football|swim\w*|cycling|exercis\w*|workouts?)\b/gi,
   money: /(₹|\$|\b(income|expens\w*|revenue|salary|rent|paid|invoice\w*|budget\w*|retainer|savings?)\b)/gi,
-  joy: /\b(laugh\w*|cook\w*|music|badminton|games?|movies?|fun|party|trips?|celebrat\w*|danc\w*)\b/gi,
+  joy: /\b(laugh\w*|cook\w*|music|play(?:ed|ing)?|games?|movies?|fun|party|trips?|holiday\w*|vacation|weekend|celebrat\w*|danc\w*)\b/gi,
   growth: /\b(learn\w*|courses?|goals?|books?|reading|want|started|quit|habits?|skills?|first|finally)\b/gi,
 };
 
@@ -29,6 +30,13 @@ export function classifyLifeArea(text: string): LifeArea {
 export function looksSensitive(text: string): boolean {
   return text.search(SENSITIVE_TERMS) !== -1;
 }
+
+/** Grief, loss, and crisis. Wide on purpose: staying quiet by mistake does no harm, celebrating does. */
+const TENDER_TERMS =
+  /\b(grie(?:f|v\w*)|mourn\w*|bereave\w*|funeral|cremat\w*|died|dead|death|passed away|lost (?:my|our|his|her|their) \w+|loss(?:es)?|miscarr\w*|stillb\w*|suicid\w*|self[- ]harm\w*|overdos\w*|crisis|panic attacks?|(?:nervous|mental|emotional) breakdown|cancer|terminal|abus\w*|assault\w*)\b|मृत्यु|निधन|देहांत|गुज़?र गए|अंतिम संस्कार/i;
+
+/** "Read the Room": true when a text needs a gentle tone and no celebration. */
+export const isTenderText = (text: string) => TENDER_TERMS.test(text);
 
 const STOP_WORDS = new Set(
   (

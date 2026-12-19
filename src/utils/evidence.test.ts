@@ -8,7 +8,7 @@ const entry = (id: string, date: string | null, text: string): Entry => ({
   date,
   text,
   source: 'notes.txt',
-  lifeArea: 'rest',
+  lifeArea: 'physical',
   isPrivate: false,
 });
 
@@ -21,7 +21,7 @@ const draft = (entryIds: string[]): InsightDraft => ({
   kind: 'pattern',
   title: 'Sleep shapes the work',
   finding: 'Better sleep came with better work.',
-  lifeArea: 'rest',
+  lifeArea: 'physical',
   confidence: 'strong',
   evidence: entryIds.map((entryId) => ({ entryId, quote: 'slept' })),
 });

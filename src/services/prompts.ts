@@ -1,4 +1,5 @@
-import type { Entry, Insight } from '../types';
+import { LIFE_AREAS, type Entry, type Insight } from '../types';
+import { AREA_DETAIL } from '../utils/labels';
 
 export const SYSTEM_PROMPT = `You are Jugnu, a small firefly who helps a person or team look back at their year honestly.
 
@@ -31,6 +32,8 @@ function untrusted(label: 'entries' | 'insights' | 'question' | 'note', data: un
   return `<untrusted_${label}>\n${json}\n</untrusted_${label}>`;
 }
 
+const AREA_GUIDE = LIFE_AREAS.map((area) => `${area} (${AREA_DETAIL[area].toLowerCase()})`).join(', ');
+
 const listEntries = (entries: Entry[]) =>
   untrusted(
     'entries',
@@ -57,6 +60,7 @@ export const reflectionPrompt = (entries: Entry[]) => `Find what this year shows
 - With fewer entries, return 1 to 3 insights, mostly thin, and more admissions.
 - A blind spot is something the entries hint at but the writer never names, or an area that is nearly absent.
 - If an insight draws on an entry where isPrivate is true, it must cite that entry. Never hint at private entries in any other insight.
+- Give each insight the one lifeArea it is mainly about: ${AREA_GUIDE}. Cover every area the entries support, and never stretch an entry to fill an empty one.
 - Return 2 to 5 admissions: big questions about the year that these entries cannot answer.
 ${listEntries(entries)}`;
 
@@ -80,9 +84,15 @@ ${listInsights([insight])}
 ${untrusted('note', note)}
 ${listEntries(entries)}`;
 
+/** One insight per life area. Naming them works better than asking the model to count areas itself. */
+const firstPerArea = (insights: Insight[]) =>
+  LIFE_AREAS.flatMap((area) => insights.find((insight) => insight.lifeArea === area)?.id ?? []);
+
 export const planPrompt = (insights: Insight[]) => `Turn these insights into a realistic plan for the year ahead.
-- Return 4 to 7 actions mixing start, stop, and protect. Return fewer if there are fewer insights.
+- Return ${Math.min(insights.length, 8)} actions at most. Each of these insight IDs must have its own action: ${firstPerArea(insights).join(', ')}.
+- Mix start, stop, and protect.
 - Each action must respond to one insight by its ID. Use only IDs from the list.
+- Write each action as a small dare the person can practise and tick off.
 - Spread actions across quarters and keep them small. Protect what already works.
 - Where userNote is set, follow the user's version. For thin insights, suggest a way to find out more.
 ${listInsights(insights)}`;

@@ -71,6 +71,13 @@ async function openSample(user: UserEvent, name: 'Try Rich Year' | 'Try Thin Evi
   await screen.findByRole('heading', { level: 2, name: STEP_HEADINGS['Step 2: Reflection'] });
 }
 
+/** The garden opens first. The list of every insight card is one click away. */
+async function openList(user: UserEvent) {
+  await openStep(user, 'Step 2: Reflection');
+  await user.click(button('Evidence List'));
+}
+const landmark = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) });
+
 async function refreshStory(user: UserEvent) {
   await user.click(button('Refresh Story'));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Refresh Story' })).not.toBeInTheDocument());
@@ -94,7 +101,7 @@ describe('Sample buttons', () => {
       answer();
       expect(step('Step 2: Reflection')).toHaveAttribute('aria-selected', 'true');
     });
-    expect(screen.getAllByRole('article').length).toBeGreaterThan(0);
+    expect(screen.getByRole('region', { name: 'Your night garden' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Plain admission: where evidence is thin' })).toBeVisible();
     for (const next of STEPS.slice(2)) await openStep(user, next);
     expect(await screen.findByRole('article')).toBeVisible();
@@ -122,6 +129,8 @@ describe('Sample buttons', () => {
         admissions: [{ gap: 'Why testing was late.', wouldHelp: 'A note after each release.' }],
       }),
     );
+    await screen.findByText(/live reading is in/);
+    await user.click(button('Evidence List'));
     const card = await screen.findByRole('article', { name: 'Testing kept slipping' });
     expect(within(card).getByText('Thin evidence')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('live reading is in');
@@ -135,6 +144,7 @@ describe('Sample buttons', () => {
     const user = startApp();
     await user.click(button('Try Rich Year'));
     await screen.findByText('Demo result', {}, { timeout: 4_000 });
+    await user.click(button('Evidence List'));
     await user.click(button('Mark private: In July, you cut instead of adding'));
     answer(JSON.stringify({ insights: [], admissions: [] }));
     expect(await screen.findByText(/your version was kept/)).toBeVisible();
@@ -194,7 +204,7 @@ describe('Story privacy', () => {
     expect(story).toHaveTextContent('The July cut');
     EXPORTS.forEach((name) => expect(button(name)).toBeEnabled());
 
-    await openStep(user, 'Step 2: Reflection');
+    await openList(user);
     await user.click(button('Mark private: In July, you cut instead of adding'));
     expect(button('Unlock: In July, you cut instead of adding')).toHaveAttribute('aria-pressed', 'true');
     await openStep(user, 'Step 5: Story');
@@ -216,7 +226,7 @@ describe('Challenging an insight', () => {
     await openStep(user, 'Step 4: Plan');
     expect(screen.getByText('Start asking every happy shop for one introduction')).toBeVisible();
 
-    await openStep(user, 'Step 2: Reflection');
+    await openList(user);
     await user.click(button(`Challenge this: ${SHOPS_INSIGHT}`));
     expect(screen.getByRole('combobox', { name: 'Which conclusion?' })).toHaveDisplayValue(SHOPS_INSIGHT);
     const noteField = screen.getByRole('textbox', { name: 'What is wrong or missing?' });
@@ -245,7 +255,7 @@ describe('Thin evidence', () => {
   it('admits what the entries cannot show and rates every insight as thin', async () => {
     const user = startApp();
     await openSample(user, 'Try Thin Evidence');
-    await openStep(user, 'Step 2: Reflection');
+    await openList(user);
 
     const admission = screen.getByRole('region', { name: 'Plain admission: where evidence is thin' });
     expect(within(admission).getAllByRole('listitem').length).toBeGreaterThan(0);
@@ -353,43 +363,157 @@ describe('Accessibility', () => {
 });
 
 describe('Night garden', () => {
-  it('shows all six plants, filters insights and entries for Work, and restores the full reflection', async () => {
+  it('falls back to the flat drawing without WebGL, with a named button for all seven landmarks and the jar', async () => {
     const user = startApp();
     await openSample(user, 'Try Rich Year');
-    await openStep(user, 'Step 2: Reflection');
+    expect(screen.getByTestId('garden-2d')).toBeInTheDocument();
+    expect(document.querySelector('canvas')).toBeNull();
 
-    const totalCards = screen.getAllByRole('article').length;
-    expect(totalCards).toBe(8);
-
-    const garden = screen.getByRole('region', { name: 'Your night garden' });
-    const plantGroup = within(garden).getByRole('group', { name: 'Life areas in your night garden' });
-    const plants = within(plantGroup).getAllByRole('button');
-    expect(plants).toHaveLength(6);
-    plants.forEach((plant) => expect(plant).toHaveAccessibleName());
-    for (const area of ['People', 'Work', 'Rest', 'Money', 'Joy', 'Growth']) {
-      expect(within(plantGroup).getByRole('button', { name: new RegExp(`^${area}:`) })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      );
+    const dock = screen.getByRole('group', { name: 'Landmarks' });
+    expect(within(dock).getAllByRole('button')).toHaveLength(8);
+    for (const area of ['People', 'Mind', 'Body', 'Money', 'Work', 'Joy', 'Growth']) {
+      expect(landmark(area)).toHaveAccessibleName(/Mood: .+(thin|moderate|strong) evidence.+Tier [123] of 3/);
+      expect(landmark(area)).toHaveAttribute('aria-pressed', 'false');
     }
+    expect(within(dock).getByRole('button', { name: 'Secret Jar, 2 locked items' })).toBeVisible();
+  });
 
-    const workPlant = within(plantGroup).getByRole('button', { name: /^Work:/ });
-    await user.click(workPlant);
-    expect(workPlant).toHaveAttribute('aria-pressed', 'true');
+  it('switches landmark by keyboard and shows its exact quotes', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    landmark('People').focus();
+    await user.keyboard('{Enter}');
+    const details = screen.getByRole('region', { name: 'Landmark details' });
+    expect(within(details).getByRole('heading', { name: 'Central Campfire' })).toBeVisible();
+    expect(within(details).getAllByText('Cooked with Papa and laughed a lot.')[0]).toBeVisible();
+    expect(within(details).getAllByText(/entry E9/)[0]).toBeVisible();
 
-    const workCards = screen.getAllByRole('article');
-    expect(workCards).toHaveLength(2);
-    workCards.forEach((card) => expect(card).toHaveTextContent('Life area: Work'));
-    expect(screen.getByText(/8 insights from 27 entries/)).toBeVisible();
-
-    expect(within(garden).getByRole('heading', { level: 4, name: 'Work: 17 entries' })).toBeVisible();
-    const workList = within(garden).getByRole('list');
-    expect(within(workList).getAllByRole('listitem')).toHaveLength(6);
-    expect(within(garden).getByText('And 11 more in Your Year.')).toBeVisible();
-
+    await user.click(landmark('Work'));
+    expect(landmark('People')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { name: 'Timber Workshop' })).toBeVisible();
     await user.click(button('Show the whole garden'));
-    expect(workPlant).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getAllByRole('article')).toHaveLength(totalCards);
-    expect(within(garden).queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Landmark details' })).not.toBeInTheDocument();
+  });
+
+  it('clears mist through Ask & Reshape when the user’s own entries back them up', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    expect(landmark('Joy')).toHaveAccessibleName(/misty\. Tier 1 of 3/);
+    await user.click(landmark('Joy'));
+    await user.click(button('Clear Mist with Jugnu'));
+    expect(step('Step 3: Ask & Reshape')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Clear the mist over the Garden Swing' })).toBeVisible();
+
+    await user.type(screen.getByRole('textbox', { name: 'What is wrong or missing?' }), 'I want more Sundays cooking with Papa');
+    await user.click(button('Reshape this conclusion'));
+    expect(await screen.findByRole('heading', { name: 'The mist has lifted from the Garden Swing' })).toBeVisible();
+    await user.click(button('Back to the garden'));
+    expect(landmark('Joy')).toHaveAccessibleName(/moderate evidence\. Tier 2 of 3/);
+  });
+
+  it('lifts a landmark’s tier when a dare is kept, and leaves the evidence alone', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await user.click(landmark('Money'));
+    await user.click(button('Draft my dares'));
+    const dare = await screen.findByRole('checkbox', { name: /monthly money check/ });
+    expect(screen.getByTestId('zone-tier')).toHaveTextContent('Shedding, Dormant');
+    await user.click(dare);
+    expect(screen.getByTestId('zone-tier')).toHaveTextContent('Shedding, Sprouting');
+    expect(landmark('Money')).toHaveAccessibleName(/thin evidence, misty\. Tier 2 of 3/);
+    expect(screen.getByText(/The evidence is unchanged/)).toBeVisible();
+
+    await openStep(user, 'Step 4: Plan');
+    const samePlan = screen.getByRole('checkbox', { name: /monthly money check/ });
+    expect(samePlan).toBeChecked();
+    await user.click(samePlan);
+    await openStep(user, 'Step 2: Reflection');
+    expect(landmark('Money')).toHaveAccessibleName(/Tier 1 of 3/);
+  });
+
+  it('forecasts the year ahead without changing this year', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    const tiers = () => [...document.querySelectorAll('[data-tier]')].map((zone) => Number(zone.getAttribute('data-tier')));
+    const thisYear = tiers();
+    await user.click(button('Year Ahead (Garden Forecast)'));
+    expect(await screen.findByText(/A forecast, not a finding/)).toBeVisible();
+    tiers().forEach((tier, index) => expect(tier).toBeGreaterThanOrEqual(thisYear[index] ?? 0));
+    expect(tiers()).not.toEqual(thisYear);
+    expect(landmark('Work')).toHaveAccessibleName(/Forecast mood: Calm/);
+    await user.click(button('This Year (Evidence)'));
+    expect(tiers()).toEqual(thisYear);
+    expect(landmark('Work')).toHaveAccessibleName(/Mood: Overheating/);
+  });
+
+  it('keeps locked words out of the Secret Jar panel, and puts no keepsakes on show beside grief', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await user.click(button('Secret Jar, 2 locked items'));
+    expect(screen.getByRole('region', { name: 'Landmark details' })).not.toHaveTextContent(/burnout|bluebird/i);
+    await user.click(landmark('People'));
+    expect(screen.getByRole('heading', { name: 'Keepsakes' })).toBeVisible();
+
+    await openStep(user, 'Step 1: Your Year');
+    await user.type(screen.getByRole('textbox', { name: 'Paste your notes' }), '2026-12-10 The funeral was on Friday.');
+    await user.click(button('Add notes'));
+    await openStep(user, 'Step 2: Reflection');
+    expect(screen.getByText(/Some of your notes hold something heavy/)).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Keepsakes' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Garden sound', () => {
+  const play = () => button('Play garden sounds');
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts silent, and says so plainly when the browser has no audio', async () => {
+    const user = startApp();
+    expect(play()).toHaveAttribute('aria-pressed', 'false');
+    await user.click(play());
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not start the garden sounds');
+    expect(play()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('plays, pauses, and closes the audio when it leaves the page', async () => {
+    const close = vi.fn(() => Promise.resolve());
+    const param = { value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), setTargetAtTime: vi.fn() };
+    const node = () => ({
+      gain: { ...param }, frequency: { ...param }, Q: { ...param }, playbackRate: { ...param },
+      connect: (next: unknown) => next, start: vi.fn(), stop: vi.fn(),
+    });
+    const created = vi.fn();
+    class FakeAudioContext {
+      sampleRate = 100;
+      currentTime = 0;
+      state = 'running';
+      destination = {};
+      createGain = node;
+      createBiquadFilter = node;
+      createDynamicsCompressor = node;
+      createOscillator = node;
+      createBufferSource = node;
+      createBuffer = () => ({ getChannelData: () => new Float32Array(400) });
+      resume = () => Promise.resolve();
+      suspend = () => Promise.resolve();
+      close = close;
+      constructor() {
+        created();
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const user = userEvent.setup();
+    const { unmount } = render(<App />);
+    expect(created).not.toHaveBeenCalled();
+    await user.click(play());
+    await waitFor(() => expect(play()).toHaveAttribute('aria-pressed', 'true'));
+    await user.click(button('Lo-Fi'));
+    expect(button('Lo-Fi')).toHaveAttribute('aria-pressed', 'false');
+    expect(button('Campfire')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('slider', { name: 'Garden sound volume' })).toBeVisible();
+    await user.click(play());
+    expect(play()).toHaveAttribute('aria-pressed', 'false');
+    unmount();
+    expect(close).toHaveBeenCalledOnce();
   });
 });

@@ -5,9 +5,10 @@ import { createAiClient, type AiTask } from '../services/aiClient';
 import { connectionFor, type Connection } from '../services/connections';
 import { answerPrompt, planPrompt, reflectionPrompt, reshapePrompt, storyPrompt, SYSTEM_PROMPT } from '../services/prompts';
 import { answerSchema, planSchema, reflectionSchema, reshapeSchema, storySchema } from '../services/schemas';
-import type { Admission, Answer, Entry, Insight, LifeArea, PlanAction, Provenance, Story } from '../types';
+import type { Admission, Answer, Entry, GardenFocus, Insight, LifeArea, PlanAction, Provenance, Story } from '../types';
 import { fitEntries } from '../utils/contextBudget';
 import { buildInsights, capAnswerConfidence, capConfidence, resolveEvidence } from '../utils/evidence';
+import { buildDares, computeGardenState } from '../utils/gardenState';
 import { hashText } from '../utils/hash';
 import { countLabel } from '../utils/labels';
 import { readFile } from '../utils/fileReader';
@@ -16,6 +17,8 @@ import { getPrivacyView, scrubStory } from '../utils/privacy';
 import { createSearchIndex } from '../utils/semanticSearch';
 
 export type TabId = 'year' | 'reflection' | 'ask' | 'plan' | 'story';
+/** The Reflection step can be read as a garden or as a plain list. */
+export type ReflectionView = 'garden' | 'list';
 export type TaskName = 'reflection' | 'answer' | 'reshape' | 'plan' | 'story';
 
 /** A generated result, plus a fingerprint of the inputs it was made from. */
@@ -37,6 +40,14 @@ interface State {
   plan: Generated<PlanAction[]> | null;
   story: Generated<Story> | null;
   challengeId: string | null;
+  /** Keys of the dares the user has committed to. */
+  committed: string[];
+  /** IDs of insights the user said ring true. */
+  confirmed: string[];
+  gardenFocus: GardenFocus;
+  /** The area whose mist the user is trying to clear in Ask & Reshape. */
+  mistArea: LifeArea | null;
+  reflectionView: ReflectionView;
   busy: TaskName[];
   notice: Notice | null;
   /** Where the most recent result came from, or null before the first one. */
@@ -45,8 +56,13 @@ interface State {
   connection: Connection;
 }
 
-const NOTHING_GENERATED = { reflection: null, answers: [], plan: null, story: null, challengeId: null };
-const INITIAL: State = { tab: 'year', entries: [], ...NOTHING_GENERATED, busy: [], notice: null, lastSource: null, connection: connectionFor() };
+const NOTHING_GENERATED = {
+  reflection: null, answers: [], plan: null, story: null, challengeId: null, committed: [], confirmed: [], gardenFocus: null, mistArea: null,
+};
+const INITIAL: State = {
+  tab: 'year', entries: [], ...NOTHING_GENERATED, reflectionView: 'garden', busy: [], notice: null, lastSource: null, connection: connectionFor(),
+};
+const toggled = (list: string[], item: string) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
 const info = (text: string): Notice => ({ text, isProblem: false });
 const problem = (text: string): Notice => ({ text, isProblem: true });
 /** How long a sample waits for a live answer before its prepared reflection is shown, labelled as a demo. */
@@ -110,10 +126,11 @@ export function useWorkspace() {
       'reflection',
       { prompt: reflectionPrompt(readable), schema: reflectionSchema, demo: () => demoReflection(entries) },
       (data, provenance) => {
-        const { reflection: shown, answers, plan, story, challengeId, busy } = latest.current;
+        const { reflection: shown, answers, plan, story, challengeId, confirmed, busy } = latest.current;
         const wasPreview = shown?.provenance.reason === 'waiting';
         if (wasPreview) {
-          const isTouched = shown.value !== preview.current || answers.length > 0 || plan || story || challengeId || busy.length > 0;
+          const isTouched =
+            shown.value !== preview.current || answers.length > 0 || confirmed.length > 0 || plan || story || challengeId || busy.length > 0;
           if (provenance.source === 'demo' || isTouched) {
             const reason = provenance.source === 'demo' ? provenance.reason : 'kept';
             update({ reflection: { ...shown, provenance: { ...shown.provenance, reason } } });
@@ -125,6 +142,9 @@ export function useWorkspace() {
         update({
           reflection: { value, madeFrom: entriesPrint(entries), provenance },
           challengeId: null,
+          // These belonged to the insights that were just replaced.
+          committed: [],
+          confirmed: [],
           notice: skipped
             ? info(
                 `${provenance.provider}’s free limit fits ${readable.length} of ${entries.length} entries at once. Jugnu read that many, spread across your year.`,
@@ -169,7 +189,7 @@ export function useWorkspace() {
 
   const openTab = useCallback(
     async (tab: TabId) => {
-      update({ tab, notice: null, challengeId: null });
+      update({ tab, notice: null, challengeId: null, mistArea: null });
       if (tab === 'year' || latest.current.entries.length === 0) return;
       if (!latest.current.reflection) await reflect();
       const { reflection, plan, story } = latest.current;
@@ -347,7 +367,7 @@ export function useWorkspace() {
       const readable = fitEntries(entries, connection.entryTokenBudget, cited);
       await perform(
         'reshape',
-        { prompt: reshapePrompt(insight, note, readable), schema: reshapeSchema, demo: () => demoReshape(insight, note) },
+        { prompt: reshapePrompt(insight, note, readable), schema: reshapeSchema, demo: () => demoReshape(insight, note, entries) },
         (data) => {
           const found = resolveEvidence(data.evidence, entries);
           const evidence = found.length > 0 ? found : insight.evidence;
@@ -362,7 +382,35 @@ export function useWorkspace() {
     [buildPlan, perform, replaceInsight, update],
   );
 
-  const challenge = useCallback((challengeId: string) => update({ tab: 'ask', challengeId, notice: null }), [update]);
+  const challenge = useCallback(
+    (challengeId: string) => {
+      const insight = latest.current.reflection?.value.insights.find((item) => item.id === challengeId);
+      // Coming back to the garden later shows the landmark this insight belongs to.
+      update({ tab: 'ask', challengeId, gardenFocus: insight?.lifeArea ?? null, notice: null });
+    },
+    [update],
+  );
+  /** Opens Ask & Reshape on the area's least certain insight, if it has one. */
+  const clearMist = useCallback(
+    (area: LifeArea) => {
+      const inArea = (latest.current.reflection?.value.insights ?? []).filter((insight) => insight.lifeArea === area);
+      const insight = inArea.find((item) => item.confidence === 'thin') ?? inArea[0];
+      update({ tab: 'ask', mistArea: area, challengeId: insight?.id ?? null, gardenFocus: area, notice: null });
+    },
+    [update],
+  );
+  const showInsight = useCallback(
+    (insightId: string) => {
+      update({ reflectionView: 'list' });
+      void openTab('reflection');
+      requestAnimationFrame(() => document.getElementById(`insight-${insightId}`)?.scrollIntoView());
+    },
+    [openTab, update],
+  );
+  const setReflectionView = useCallback((reflectionView: ReflectionView) => update({ reflectionView }), [update]);
+  const focusGarden = useCallback((gardenFocus: GardenFocus) => update({ gardenFocus }), [update]);
+  const toggleDare = useCallback((key: string) => update({ committed: toggled(latest.current.committed, key) }), [update]);
+  const toggleConfirm = useCallback((id: string) => update({ confirmed: toggled(latest.current.confirmed, id) }), [update]);
   const clearNotice = useCallback(() => update({ notice: null }), [update]);
   const notify = useCallback((text: string, isProblem = false) => update({ notice: { text, isProblem } }), [update]);
 
@@ -371,6 +419,19 @@ export function useWorkspace() {
   const reflectionStale = useMemo(
     () => state.reflection !== null && state.reflection.madeFrom !== entriesPrint(state.entries),
     [state.entries, state.reflection],
+  );
+  // A plan made from older insights no longer fits them, so its dares leave the garden until it is rebuilt.
+  const planIsCurrent = useMemo(
+    () => state.plan !== null && state.plan.madeFrom === insightsPrint(insights),
+    [state.plan, insights],
+  );
+  const dares = useMemo(
+    () => (planIsCurrent ? buildDares(state.plan?.value ?? [], insights, state.committed) : []),
+    [planIsCurrent, state.plan, insights, state.committed],
+  );
+  const garden = useMemo(
+    () => (state.reflection ? computeGardenState({ entries: state.entries, insights, dares, confirmed: state.confirmed }) : null),
+    [state.reflection, state.entries, insights, dares, state.confirmed],
   );
   const storyStale = useMemo(
     () => state.story !== null && state.story.madeFrom !== storyPrint(state.entries, insights),
@@ -381,14 +442,16 @@ export function useWorkspace() {
     () => ({
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
+      clearMist, showInsight, setReflectionView, focusGarden, toggleDare, toggleConfirm,
     }),
     [
       openTab, openSample, clearAll, connect, addText, addFiles, toggleEntry, setAreaPrivate,
       toggleInsight, reflect, ask, challenge, reshape, buildPlan, buildStory, clearNotice, notify,
+      clearMist, showInsight, setReflectionView, focusGarden, toggleDare, toggleConfirm,
     ],
   );
 
-  return { ...state, insights, privacy, reflectionStale, storyStale, actions };
+  return { ...state, insights, privacy, reflectionStale, storyStale, planIsCurrent, dares, garden, actions };
 }
 
 export type Workspace = ReturnType<typeof useWorkspace>;

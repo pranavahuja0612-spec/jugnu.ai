@@ -1,6 +1,8 @@
 import type { Workspace } from '../hooks/useWorkspace';
-import { ACTION_TYPES, type ActionType, type Insight, type PlanAction } from '../types';
-import { ACTION_LABEL, countLabel } from '../utils/labels';
+import { ACTION_TYPES, type ActionType, type Dare, type GardenZone, type Insight, type PlanAction } from '../types';
+import { dareKey } from '../utils/gardenState';
+import { ACTION_LABEL, countLabel, LANDMARK_NAME, TIER_LABEL } from '../utils/labels';
+import { DareCheckbox } from './DareCheckbox';
 import { Button, SourceTag, TabHeading } from './ui';
 
 const COLUMN_TONE: Record<ActionType, string> = {
@@ -12,11 +14,14 @@ const COLUMN_TONE: Record<ActionType, string> = {
 interface ActionCardProps {
   item: PlanAction;
   insight: Insight | undefined;
+  dare: Dare | undefined;
+  zone: GardenZone | undefined;
   isShareable: boolean;
   onOpenInsight: (insightId: string) => void;
+  onToggleDare: (key: string) => void;
 }
 
-function ActionCard({ item, insight, isShareable, onOpenInsight }: ActionCardProps) {
+function ActionCard({ item, insight, dare, zone, isShareable, onOpenInsight, onToggleDare }: ActionCardProps) {
   return (
     <li className="space-y-4 border-2 border-line bg-surface p-6">
       <p className="font-display text-4xl font-bold text-amber">{item.quarter}</p>
@@ -32,26 +37,30 @@ function ActionCard({ item, insight, isShareable, onOpenInsight }: ActionCardPro
         </button>
       )}
       {!isShareable && <p className="text-lg font-semibold text-private">Stays out of the Story</p>}
+      {dare && zone && (
+        <DareCheckbox
+          dare={dare}
+          label="I’ll practise this"
+          hint={`${LANDMARK_NAME[zone.area]}: ${TIER_LABEL[zone.tier]}`}
+          onToggle={onToggleDare}
+        />
+      )}
     </li>
   );
 }
 
 export function PlanTab({ workspace }: { workspace: Workspace }) {
-  const { plan, insights, privacy, busy, actions } = workspace;
+  const { plan, insights, privacy, busy, dares, garden, actions } = workspace;
   if (!plan) return null;
 
   const insightsById = new Map(insights.map((insight) => [insight.id, insight]));
   const shareableIds = new Set(privacy.shareableInsights.map((insight) => insight.id));
-
-  const openInsight = (insightId: string) => {
-    actions.openTab('reflection');
-    requestAnimationFrame(() => document.getElementById(`insight-${insightId}`)?.scrollIntoView());
-  };
+  const daresByKey = new Map(dares.map((dare) => [dare.key, dare]));
 
   return (
     <div className="space-y-10">
       <div className="space-y-4">
-        <TabHeading title="A plan you can keep" lead="Small moves, each tied to something your year showed you." />
+        <TabHeading title="A plan you can keep" lead="Small dares, each tied to something your year showed you. Commit to one and its landmark blooms." />
         <SourceTag provenance={plan.provenance} />
       </div>
 
@@ -68,15 +77,21 @@ export function PlanTab({ workspace }: { workspace: Workspace }) {
               </div>
               {items.length > 0 ? (
                 <ul className="space-y-6">
-                  {items.map((item) => (
+                  {items.map((item) => {
+                    const dare = daresByKey.get(dareKey(item));
+                    return (
                     <ActionCard
                       key={`${item.insightId}-${item.action}`}
                       item={item}
                       insight={insightsById.get(item.insightId)}
                       isShareable={shareableIds.has(item.insightId)}
-                      onOpenInsight={openInsight}
+                      onOpenInsight={actions.showInsight}
+                      dare={dare}
+                      zone={garden?.zones.find((zone) => zone.area === dare?.area)}
+                      onToggleDare={actions.toggleDare}
                     />
-                  ))}
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className="text-lg text-muted">Your entries did not point to anything to {type}.</p>
@@ -89,6 +104,14 @@ export function PlanTab({ workspace }: { workspace: Workspace }) {
       <div className="flex flex-wrap gap-4">
         <Button variant="secondary" disabled={busy.includes('plan')} onClick={() => actions.buildPlan()}>
           Make it again
+        </Button>
+        <Button
+          onClick={() => {
+            actions.setReflectionView('garden');
+            void actions.openTab('reflection');
+          }}
+        >
+          See it in the garden
         </Button>
         <Button variant="primary" onClick={() => actions.openTab('story')}>
           See the story
