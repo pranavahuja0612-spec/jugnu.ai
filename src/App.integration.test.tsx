@@ -11,7 +11,7 @@ import './test/setup';
 const refuse = () => Promise.reject(Object.assign(new Error('off'), { status: 401 }));
 /** Stands in for the model. By default every call is refused, so the app uses its labelled demo results. */
 const model = vi.hoisted(() => ({
-  generate: (_request: { prompt: string }): Promise<string> => Promise.reject(new Error('not set')),
+  generate: (_request: { prompt: string; signal: AbortSignal }): Promise<string> => Promise.reject(new Error('not set')),
 }));
 vi.mock('./services/connections', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./services/connections')>()),
@@ -146,6 +146,51 @@ describe('Sample buttons', () => {
     answer(JSON.stringify({ insights: [], admissions: [] }));
     expect(await screen.findByText(/your version was kept/)).toBeVisible();
     expect(button('Unlock: In July, you cut instead of adding')).toBeVisible();
+  });
+});
+
+describe('Cancelling requests', () => {
+  /** A model that never answers. Returns whether each request so far has been cancelled. */
+  const hang = () => {
+    const signals: AbortSignal[] = [];
+    model.generate = ({ signal }) => {
+      signals.push(signal);
+      return new Promise(() => undefined);
+    };
+    return () => signals.map((signal) => signal.aborted);
+  };
+
+  it.each<[string, (user: UserEvent) => Promise<void>, boolean[]]>([
+    ['switching sample', (user) => user.click(button('Try Thin Evidence')), [true, false]],
+    ['clearing', (user) => user.click(button('Clear all')), [true]],
+    ['locking an entry', (user) => user.click(screen.getAllByRole('button', { name: /^Mark private/ })[0]!), [true]],
+    [
+      'adding notes',
+      async (user) => {
+        await user.type(screen.getByRole('textbox', { name: /notes/i }), '2026-11-02 Walked by the lake with my sister.');
+        await user.click(button('Add notes'));
+      },
+      [true],
+    ],
+  ])('stops the request when %s', async (_change, change, expected) => {
+    const cancelled = hang();
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    await waitFor(() => expect(cancelled()).toEqual([false]));
+    await change(user);
+    await waitFor(() => expect(cancelled()).toEqual(expected));
+    expect(step('Step 1: Your Year')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('stops the old question when a new one is asked', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await openStep(user, 'Step 3: Ask & Reshape');
+    const cancelled = hang();
+    await user.click(button(STARTER_QUESTIONS[0]));
+    await waitFor(() => expect(cancelled()).toEqual([false]));
+    await user.click(button(STARTER_QUESTIONS[1]));
+    await waitFor(() => expect(cancelled()).toEqual([true, false]));
   });
 });
 

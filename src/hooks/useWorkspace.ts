@@ -70,6 +70,8 @@ const SAMPLE_PREVIEW_MS = 1_500;
 /** When a year is too big to send whole, this many related entries go first. */
 const MAX_PRIORITY_ENTRIES = 60;
 
+const ENTRIES_CHANGED = info('Your entries changed, so Jugnu stopped reading the old version. Open a step to read them again.');
+
 const entriesPrint = (entries: Entry[]) => hashText(entries.map((entry) => entry.id + entry.text).join('|'));
 const insightsPrint = (insights: Insight[]) =>
   hashText(insights.map(({ id, title, finding, userNote }) => [id, title, finding, userNote].join('|')).join('||'));
@@ -82,7 +84,7 @@ export function useWorkspace() {
   const [state, setState] = useState<State>(INITIAL);
   const [runAi] = useState(() => createAiClient());
   const latest = useRef(state);
-  const inFlight = useRef(new Map<TaskName, Promise<void>>());
+  const inFlight = useRef(new Map<TaskName, { prompt: string; done: Promise<boolean>; cancel: AbortController }>());
   const session = useRef(0);
   /** The untouched demo reflection on screen while a sample waits for its live answer. */
   const preview = useRef<{ insights: Insight[]; admissions: Admission[] } | null>(null);
@@ -93,31 +95,64 @@ export function useWorkspace() {
     setState(latest.current);
   }, []);
 
-  /** Runs one AI task. A repeat call joins the first, and results for replaced data are dropped. */
+  const cancelAll = useCallback(() => {
+    inFlight.current.forEach(({ cancel }) => cancel.abort());
+    inFlight.current.clear();
+  }, []);
+
+  /** Saves changed entries and cancels any request still reading the old ones. Returns whether there was one. */
+  const updateEntries = useCallback(
+    (entries: Entry[]): boolean => {
+      const { reflection } = latest.current;
+      if (inFlight.current.size === 0) {
+        update({ entries });
+        return false;
+      }
+      cancelAll();
+      const isWaiting = reflection?.provenance.reason === 'waiting';
+      update({
+        entries,
+        busy: [],
+        notice: ENTRIES_CHANGED,
+        reflection: isWaiting ? { ...reflection, provenance: { ...reflection.provenance, reason: 'stopped' } } : reflection,
+      });
+      return true;
+    },
+    [cancelAll, update],
+  );
+
+  /**
+   * Runs one AI task. A repeat of the same request joins the first, and a different one cancels it.
+   * Resolves to false if the task was cancelled.
+   */
   const perform = useCallback(
     <T>(name: TaskName, task: Omit<AiTask<T>, 'name' | 'system'>, apply: (data: T, provenance: Provenance) => void) => {
       const running = inFlight.current.get(name);
-      if (running) return running;
-      const startedIn = session.current;
+      if (running?.prompt === task.prompt) return running.done;
+      running?.cancel.abort();
+      const cancel = new AbortController();
       // Fetched now, so the fallback is already here if the connection drops.
       loadDemo().catch(() => undefined);
-      update({ busy: [...latest.current.busy, name], notice: null });
+      update({ busy: [...latest.current.busy.filter((item) => item !== name), name], notice: null });
       const finish = (patch: Partial<State>) => {
         inFlight.current.delete(name);
         update({ busy: latest.current.busy.filter((item) => item !== name), ...patch });
       };
-      const promise = runAi({ ...task, name, system: SYSTEM_PROMPT }, latest.current.connection)
+      const done = runAi({ ...task, name, system: SYSTEM_PROMPT }, latest.current.connection, cancel.signal)
         .then(({ data, ...provenance }) => {
-          if (session.current !== startedIn) return;
+          if (cancel.signal.aborted) return false;
           finish({ lastSource: provenance.source });
           apply(data, provenance);
+          return true;
         })
         .catch(() => {
           // Nothing may fail silently or leave the page busy for ever.
-          if (session.current === startedIn) finish({ notice: problem('That step did not finish. Please try it again.') });
+          if (cancel.signal.aborted) return false;
+          finish({ notice: problem('That step did not finish. Please try it again.') });
+          return true;
         });
-      inFlight.current.set(name, promise);
-      return promise;
+      inFlight.current.set(name, { prompt: task.prompt, done, cancel });
+      return done;
     },
     [runAi, update],
   );
@@ -206,10 +241,10 @@ export function useWorkspace() {
   const resetWith = useCallback(
     (patch: Partial<State>) => {
       session.current += 1;
-      inFlight.current.clear();
+      cancelAll();
       update({ ...NOTHING_GENERATED, busy: [], notice: null, ...patch });
     },
-    [update],
+    [cancelAll, update],
   );
   /** Loads a sample at once, says so, and opens its Reflection as soon as there is one to show. */
   const openSample = useCallback(
@@ -235,7 +270,8 @@ export function useWorkspace() {
       const showPreview = async () => {
         const { demoReflection } = await loadDemo();
         const { reflection, tab: openNow } = latest.current;
-        if (session.current !== startedIn || reflection || openNow === 'plan' || openNow === 'story') return;
+        if (session.current !== startedIn || !inFlight.current.has('reflection')) return;
+        if (reflection || openNow === 'plan' || openNow === 'story') return;
         const draft = demoReflection(entries);
         const value = { insights: buildInsights(draft.insights, entries), admissions: draft.admissions };
         const { provider } = connection;
@@ -250,9 +286,9 @@ export function useWorkspace() {
       const locked = entries.filter((entry) => entry.isPrivate).length;
       const loaded = `Loaded ${countLabel(entries.length, 'entry', 'entries')} from ${SAMPLE_NAMES[id]}.`;
       update({ notice: info(`${loaded} ${locked} locked in your Secret Jar.`) });
-      await work;
+      const wasCancelled = (await work) === false;
       clearTimeout(timer);
-      showReflection();
+      if (!wasCancelled) showReflection();
     },
     [openTab, reflect, resetWith, update],
   );
@@ -281,16 +317,18 @@ export function useWorkspace() {
       }
       const { entries } = latest.current;
       const result = parseContent(text, source, entries);
-      update({ entries: [...entries, ...result.entries], notice: result.warning ? problem(result.warning) : null });
+      const stopped = result.entries.length > 0 && updateEntries([...entries, ...result.entries]);
+      update({ notice: result.warning ? problem(result.warning) : stopped ? ENTRIES_CHANGED : null });
       return result.entries.length > 0;
     },
-    [update],
+    [update, updateEntries],
   );
 
   const addFiles = useCallback(
     async (files: File[]) => {
       const startedIn = session.current;
       const problems: string[] = [];
+      let stopped = false;
       for (const file of files) {
         const unsupported = checkFile(file.name, file.size);
         if (unsupported) {
@@ -305,19 +343,17 @@ export function useWorkspace() {
         const { entries } = latest.current;
         const highest = entries.reduce((max, entry) => Math.max(max, Number(entry.id.slice(1))), 0);
         const numbered = added.map((entry, index) => ({ ...entry, id: `E${highest + index + 1}` }));
-        update({ entries: [...entries, ...numbered] });
+        if (numbered.length > 0 && updateEntries([...entries, ...numbered])) stopped = true;
       }
-      update({ notice: problems.length > 0 ? problem(problems.join(' ')) : null });
+      update({ notice: problems.length > 0 ? problem(problems.join(' ')) : stopped ? ENTRIES_CHANGED : null });
     },
-    [update],
+    [update, updateEntries],
   );
 
   const setEntriesPrivate = useCallback(
     (matches: (entry: Entry) => boolean, isPrivate: (entry: Entry) => boolean) =>
-      update({
-        entries: latest.current.entries.map((entry) => (matches(entry) ? { ...entry, isPrivate: isPrivate(entry) } : entry)),
-      }),
-    [update],
+      updateEntries(latest.current.entries.map((entry) => (matches(entry) ? { ...entry, isPrivate: isPrivate(entry) } : entry))),
+    [updateEntries],
   );
   const toggleEntry = useCallback(
     (id: string) => setEntriesPrivate((entry) => entry.id === id, (entry) => !entry.isPrivate),
@@ -385,7 +421,7 @@ export function useWorkspace() {
       }
       const cited = insight.evidence.map((item) => item.entryId);
       const readable = fitEntries(entries, connection.entryTokenBudget, cited);
-      await perform(
+      const isDone = await perform(
         'reshape',
         { prompt: reshapePrompt(insight, note, readable), schema: reshapeSchema, demo: async () => (await loadDemo()).demoReshape(insight, note, entries) },
         (data) => {
@@ -396,6 +432,7 @@ export function useWorkspace() {
           replaceInsight(insightId, (current) => ({ ...current, title, finding, evidence, confidence, userNote: note, isNoteShared: false }));
         },
       );
+      if (!isDone) return false;
       if (latest.current.plan) void buildPlan();
       return true;
     },

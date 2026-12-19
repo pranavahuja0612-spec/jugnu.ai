@@ -156,7 +156,9 @@ export type FallbackReason =
   /** Shown while the live answer is still on its way. */
   | 'waiting'
   /** The live answer arrived after the user had started working with the demo result. */
-  | 'kept';
+  | 'kept'
+  /** The entries changed before the live answer arrived, so it was cancelled. */
+  | 'stopped';
 
 export type ProviderName = 'Gemini' | 'Groq' | 'OpenRouter';
 

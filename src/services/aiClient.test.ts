@@ -121,6 +121,25 @@ describe('createAiClient', () => {
     expect(signals.map((signal) => signal.aborted)).toEqual([true]);
   });
 
+  it('stops at once when the caller cancels, with no demo result and no other model', async () => {
+    const signals: AbortSignal[] = [];
+    const second = vi.fn<Generate>().mockResolvedValue(LIVE);
+    const demo = vi.fn(task.demo);
+    const run = createAiClient({ sleep: noSleep, headStartMs: 200 });
+    const caller = new AbortController();
+    const result = run({ ...task, demo }, using(hanging(signals), second), caller.signal);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    caller.abort();
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    expect(signals[0]?.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(second).not.toHaveBeenCalled();
+    expect(demo).not.toHaveBeenCalled();
+
+    // The cancelled model is not treated as slow, so it still goes first next time.
+    expect(await run(task, using(() => Promise.resolve(LIVE), second))).toMatchObject({ model: 'model-1' });
+  });
+
   it('aborts every request still running at the deadline, and starts nothing after it', async () => {
     const signals: AbortSignal[] = [];
     const run = createAiClient({ sleep: noSleep, headStartMs: 1, deadlineMs: 20 });

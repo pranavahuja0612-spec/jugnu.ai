@@ -21,7 +21,7 @@ export interface GenerateRequest {
   system: string;
   prompt: string;
   schema: Record<string, unknown>;
-  /** Aborts once the answer is no longer wanted: another model won, or the deadline passed. */
+  /** Aborts once the answer is no longer wanted: another model won, the deadline passed, or the user moved on. */
   signal: AbortSignal;
 }
 export type Generate = (request: GenerateRequest) => Promise<string>;
@@ -124,8 +124,9 @@ export function createAiClient({
     if (early?.status === 'fulfilled') return early.value;
     if (early && isHardFailure(early.reason)) throw early.reason;
 
-    restingUntil.set(first.model, Date.now() + REST_MS);
+    // A request the user cancelled says nothing about how fast the model is.
     request.signal.throwIfAborted();
+    restingUntil.set(first.model, Date.now() + REST_MS);
     const fallbackAnswer = finish(fallback, withRetry(fallback, request));
     if (early) return fallbackAnswer;
     return Promise.any([firstAnswer, fallbackAnswer]).catch((error: unknown) => {
@@ -133,7 +134,13 @@ export function createAiClient({
     });
   }
 
-  return async function run<T>(task: AiTask<T>, { provider, routes, prepare }: Connection): Promise<AiResult<T>> {
+  /** Rejects only when the caller's own signal aborts. Every other problem gives the demo result. */
+  return async function run<T>(
+    task: AiTask<T>,
+    { provider, routes, prepare }: Connection,
+    caller?: AbortSignal,
+  ): Promise<AiResult<T>> {
+    caller?.throwIfAborted();
     const cacheKey = hashText([provider, task.name, task.system, task.prompt].join('\n'));
     const read = (text: string) => task.schema.parse(JSON.parse(text));
     const saved = cache.get(cacheKey);
@@ -141,8 +148,13 @@ export function createAiClient({
     if (!limiter.tryAcquire()) {
       return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: 'too-fast' };
     }
-    // Aborted when this run ends, which stops the losing model and anything still running past the deadline.
+    // Aborted when the caller cancels or this run ends, which stops the losing model and anything past the deadline.
     const cancel = new AbortController();
+    const stop = () => cancel.abort(caller?.reason);
+    caller?.addEventListener('abort', stop);
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      cancel.signal.addEventListener('abort', () => reject(cancel.signal.reason));
+    });
     try {
       const { $schema: _dialect, ...schema } = z.toJSONSchema(task.schema);
       const request = { system: task.system, prompt: task.prompt, schema, signal: cancel.signal };
@@ -152,12 +164,14 @@ export function createAiClient({
         return callModels(routes, request, read);
       };
       const tooSlow = wait(deadlineMs).then(() => Promise.reject(new Error('No answer in time')));
-      const { text, data, model } = await Promise.race([answer(), tooSlow]);
+      const { text, data, model } = await Promise.race([answer(), tooSlow, cancelled]);
       cache.set(cacheKey, { text, model });
       return { data, source: 'live', provider, model, cached: false, reason: null };
     } catch (error) {
+      caller?.throwIfAborted();
       return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: reasonFor(error) };
     } finally {
+      caller?.removeEventListener('abort', stop);
       cancel.abort();
     }
   };

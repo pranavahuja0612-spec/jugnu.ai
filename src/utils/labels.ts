@@ -51,6 +51,7 @@ export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
   'bad-response': 'sent back something unreadable. Try again.',
   waiting: 'is still reading. Its live answer will replace this one.',
   kept: 'answered after you started working, so your version was kept.',
+  stopped: 'was stopped because your entries changed.',
 };
 
 export const countLabel = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
