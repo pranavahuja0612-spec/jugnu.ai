@@ -3,7 +3,7 @@ import { FIREBASE_CONFIG } from '../config';
 import type { Generate } from './aiClient';
 
 export const TIMEOUT_MS = 15_000;
-/** Privacy tools can block reCAPTCHA without any error, so App Check gets this long to answer. */
+/** Privacy tools can block reCAPTCHA Enterprise without any error, so App Check gets this long to answer. */
 const APP_CHECK_TIMEOUT_MS = 2_500;
 
 /**
@@ -19,9 +19,9 @@ async function connectFirebase() {
   ]);
   let app = initializeApp(FIREBASE_CONFIG);
   if (RECAPTCHA_SITE_KEY) {
-    const { getToken, initializeAppCheck, ReCaptchaV3Provider } = await import('firebase/app-check');
+    const { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check');
     const appCheck = initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY),
+      provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
       isTokenAutoRefreshEnabled: true,
     });
     const isVerified = await Promise.race([

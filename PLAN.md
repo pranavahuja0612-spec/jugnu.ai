@@ -55,10 +55,10 @@
 - [x] Free-tier models with Groq and OpenRouter keys
 - [x] Offline TF-IDF search
 - [x] Workflow tests, keyboard tabs, skip link
-- [x] reCAPTCHA v3 site key created and built into the site
+- [x] reCAPTCHA Enterprise site key created and built into the site
 - [x] Sample buttons: instant banner, Reflection opens by itself, no silent failures
 - [x] Fail-fast AI fallback and a free-key button on the status badge
-- [ ] USER: register the key in Firebase App Check with the secret key
+- [x] USER: register the key in Firebase App Check with reCAPTCHA Enterprise
 - [ ] Turn on App Check enforcement once live requests are verified
 
 ## 3D Night Garden (scope extended by the user)
