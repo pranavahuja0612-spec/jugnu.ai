@@ -79,7 +79,7 @@
 - [x] Deployed and checked on the live site
 - [x] Requests also cancel on sample switch, clear, entry edits, and a new question
 - [x] Prototype keys ignored in uploaded JSON, Strict-Transport-Security, "Clear key and wipe data"
-- [ ] Submission 2 deployed and checked on the live site
+- [x] Submission 2 deployed and checked on the live site
 
 # Main Round Phases
 
