@@ -84,7 +84,7 @@
 ## Landing screen (tagged `submission-2` before it began, requested by the user)
 - [x] Misty SVG garden and "How Jugnu works" guide, without Three.js
 - [x] Hide, Escape, and reopen, with only that choice remembered
-- [ ] Deployed and checked on the live site
+- [x] Deployed and checked on the live site
 
 # Main Round Phases
 

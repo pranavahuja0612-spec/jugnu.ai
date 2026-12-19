@@ -64,7 +64,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 | Paged entry list | Shows 50 entries at a time, so a list of 5,000 stays light. | `src/components/EntryList.tsx` |
 | LRU answer cache | Repeated requests reuse a saved answer. Only the 50 most recently used are kept. | `src/services/aiClient.ts`, `src/utils/lruCache.ts` |
 | Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
-| Loaded when needed | The Gemini and Firebase code, the Ask, Plan, and Story steps, the demo engine, and the sample data download only when first used. With `zod/mini`, this cut the main bundle from 444 kB to 367 kB (144 kB to 122 kB gzipped). | `src/App.tsx`, `src/hooks/useWorkspace.ts`, `src/services/gemini.ts` |
+| Loaded when needed | The Gemini and Firebase code, the Ask, Plan, and Story steps, the demo engine, and the sample data download only when first used. With `zod/mini`, this cut the main bundle from 444 kB to 373 kB (144 kB to 124 kB gzipped), landing screen included. | `src/App.tsx`, `src/hooks/useWorkspace.ts`, `src/services/gemini.ts` |
 | Cancelled requests | Every model call carries an `AbortSignal`. It stops when you switch sample, clear, edit entries, or ask a new question, at the 20-second deadline, and for the model that loses the race. | `src/services/aiClient.ts`, `src/hooks/useWorkspace.ts` |
 | Lazy 3D garden | Three.js stays out of the first page load and downloads only when the garden opens. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
 
@@ -89,7 +89,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 
 ## What to know about privacy
 
-- Your notes, results, and key are never saved. Refreshing the page clears them. The only thing kept in your browser is whether you hid the guide.
+- Your notes, results, and key are never saved. Refreshing the page clears them. The only thing Jugnu keeps in your browser is whether you hid the guide. Google reCAPTCHA, which App Check uses, keeps a token of its own there.
 - In live mode, your notes go to the provider shown on screen, which is Google Gemini by default. Free plans may use them to improve their products. Locked entries are included for your private reflection, but not for the Story.
 - The final check catches exact wording, amounts, names, and common sensitive words. It can miss a loose paraphrase, so read your story before sharing it.
 
