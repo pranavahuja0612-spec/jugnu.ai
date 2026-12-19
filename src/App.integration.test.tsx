@@ -10,15 +10,20 @@ import './test/setup';
 
 const refuse = () => Promise.reject(Object.assign(new Error('off'), { status: 401 }));
 /** Stands in for the model. By default every call is refused, so the app uses its labelled demo results. */
-const model = vi.hoisted(() => ({ generate: (): Promise<string> => Promise.reject(new Error('not set')) }));
-vi.mock('./services/connections', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./services/connections')>()),
-  connectionFor: (): Connection => ({
-    provider: 'Gemini',
-    routes: [{ model: 'test', generate: () => model.generate() }],
-    entryTokenBudget: 30_000,
-  }),
+const model = vi.hoisted(() => ({
+  generate: (_request: { prompt: string; signal: AbortSignal }): Promise<string> => Promise.reject(new Error('not set')),
 }));
+vi.mock('./services/connections', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./services/connections')>();
+  return {
+    ...actual,
+    connectionFor: (key = ''): Connection => ({
+      provider: actual.detectProvider(key) ?? 'Gemini',
+      routes: [{ model: 'test', generate: (request) => model.generate(request) }],
+      entryTokenBudget: 30_000,
+    }),
+  };
+});
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -71,11 +76,8 @@ async function openSample(user: UserEvent, name: 'Try Rich Year' | 'Try Thin Evi
   await screen.findByRole('heading', { level: 2, name: STEP_HEADINGS['Step 2: Reflection'] });
 }
 
-/** The garden opens first. The list of every insight card is one click away. */
-async function openList(user: UserEvent) {
-  await openStep(user, 'Step 2: Reflection');
-  await user.click(button('Evidence List'));
-}
+/** Every insight card sits below the garden on the Reflection step. */
+const openList = (user: UserEvent) => openStep(user, 'Step 2: Reflection');
 const landmark = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) });
 
 async function refreshStory(user: UserEvent) {
@@ -130,7 +132,6 @@ describe('Sample buttons', () => {
       }),
     );
     await screen.findByText(/live reading is in/);
-    await user.click(button('Evidence List'));
     const card = await screen.findByRole('article', { name: 'Testing kept slipping' });
     expect(within(card).getByText('Thin evidence')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('live reading is in');
@@ -144,11 +145,55 @@ describe('Sample buttons', () => {
     const user = startApp();
     await user.click(button('Try Rich Year'));
     await screen.findByText('Demo result', {}, { timeout: 4_000 });
-    await user.click(button('Evidence List'));
     await user.click(button('Mark private: In July, you cut instead of adding'));
     answer(JSON.stringify({ insights: [], admissions: [] }));
     expect(await screen.findByText(/your version was kept/)).toBeVisible();
     expect(button('Unlock: In July, you cut instead of adding')).toBeVisible();
+  });
+});
+
+describe('Cancelling requests', () => {
+  /** A model that never answers. Returns whether each request so far has been cancelled. */
+  const hang = () => {
+    const signals: AbortSignal[] = [];
+    model.generate = ({ signal }) => {
+      signals.push(signal);
+      return new Promise(() => undefined);
+    };
+    return () => signals.map((signal) => signal.aborted);
+  };
+
+  it.each<[string, (user: UserEvent) => Promise<void>, boolean[]]>([
+    ['switching sample', (user) => user.click(button('Try Thin Evidence')), [true, false]],
+    ['clearing', (user) => user.click(button('Clear all')), [true]],
+    ['locking an entry', (user) => user.click(screen.getAllByRole('button', { name: /^Mark private/ })[0]!), [true]],
+    [
+      'adding notes',
+      async (user) => {
+        await user.type(screen.getByRole('textbox', { name: /notes/i }), '2026-11-02 Walked by the lake with my sister.');
+        await user.click(button('Add notes'));
+      },
+      [true],
+    ],
+  ])('stops the request when %s', async (_change, change, expected) => {
+    const cancelled = hang();
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    await waitFor(() => expect(cancelled()).toEqual([false]));
+    await change(user);
+    await waitFor(() => expect(cancelled()).toEqual(expected));
+    expect(step('Step 1: Your Year')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('stops the old question when a new one is asked', async () => {
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await openStep(user, 'Step 3: Ask & Reshape');
+    const cancelled = hang();
+    await user.click(button(STARTER_QUESTIONS[0]));
+    await waitFor(() => expect(cancelled()).toEqual([false]));
+    await user.click(button(STARTER_QUESTIONS[1]));
+    await waitFor(() => expect(cancelled()).toEqual([true, false]));
   });
 });
 
@@ -173,6 +218,46 @@ describe('AI key button', () => {
     await user.click(button('Connect'));
     expect(await screen.findByRole('heading', { name: 'What your year shows' })).toBeVisible();
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('sk-or-');
+  });
+});
+
+describe('Clear key and wipe data', () => {
+  it('drops the key, notes, results, half-typed text, and saved answers', async () => {
+    const generate = vi.fn(() => Promise.resolve(JSON.stringify({ insights: [], admissions: [] })));
+    model.generate = generate;
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await user.click(button('Live Gemini. Change AI key'));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('API key'), 'gsk_' + 'x'.repeat(30));
+    await user.click(button('Connect'));
+    expect(await screen.findByRole('button', { name: 'Live Groq. Change AI key' })).toBeVisible();
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    await openStep(user, 'Step 1: Your Year');
+    await user.type(screen.getByRole('textbox', { name: 'Paste your notes' }), 'Half a secret');
+
+    await user.click(button('Clear key and wipe data'));
+    expect(screen.getByRole('status')).toHaveTextContent('Key cleared and data wiped');
+    expect(button('Live Gemini. Change AI key')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Paste your notes' })).toHaveValue('');
+    expect(screen.queryByRole('region', { name: 'Loaded now' })).not.toBeInTheDocument();
+    expect(screen.getByText('Secret Jar: 0')).toBeVisible();
+
+    // The same sample with the same model is asked again, because no answer was kept.
+    await openSample(user, 'Try Rich Year');
+    expect(generate).toHaveBeenCalledTimes(3);
+  });
+
+  it('cancels a request that is still running', async () => {
+    let signal: AbortSignal | undefined;
+    model.generate = (request) => {
+      signal = request.signal;
+      return new Promise(() => undefined);
+    };
+    const user = startApp();
+    await user.click(button('Try Rich Year'));
+    await waitFor(() => expect(signal?.aborted).toBe(false));
+    await user.click(button('Clear key and wipe data'));
+    expect(signal?.aborted).toBe(true);
   });
 });
 
@@ -243,11 +328,65 @@ describe('Challenging an insight', () => {
     expect(await screen.findByText(`Act on your version: ${note}`)).toBeVisible();
     expect(screen.queryByText('Start asking every happy shop for one introduction')).not.toBeInTheDocument();
 
+    await openList(user);
+    await user.click(screen.getByRole('checkbox', { name: `OK to share: ${note}` }));
     await openStep(user, 'Step 5: Story');
     expect(button('Copy')).toBeDisabled();
     await refreshStory(user);
     expect(screen.getByRole('article')).toHaveTextContent(note);
     expect(screen.getByRole('article')).not.toHaveTextContent('Ten shops, mostly by word of mouth');
+  });
+});
+
+describe('A note on a reshaped insight', () => {
+  const note = 'The divorce is why the shops mattered so much';
+
+  it('never reaches the story request, title, chapters, copy, or downloads unless ticked', async () => {
+    const prompts: string[] = [];
+    const chapters = Array.from({ length: 12 }, (_, index) => ({
+      insightId: `I${index + 1}`, heading: `Chapter ${index + 1}`, body: 'I kept going.',
+    }));
+    // A model that lets the word slip into the title and a chapter, to prove the app removes it.
+    model.generate = ({ prompt }) => {
+      if (!prompt.startsWith('Write a shareable')) return refuse();
+      prompts.push(prompt);
+      const slipped = chapters.map((chapter, index) => (index ? chapter : { ...chapter, body: 'After the divorce I kept going.' }));
+      return Promise.resolve(JSON.stringify({ title: 'My divorce year', opening: 'A year.', chapters: slipped, closing: 'Onward.' }));
+    };
+    const blobs: Blob[] = [];
+    URL.createObjectURL = (blob) => `blob:${blobs.push(blob as Blob)}`;
+    URL.revokeObjectURL = () => {};
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const user = startApp();
+    await openSample(user, 'Try Rich Year');
+    await openList(user);
+    await user.click(button(`Challenge this: ${SHOPS_INSIGHT}`));
+    await user.type(screen.getByRole('textbox', { name: 'What is wrong or missing?' }), note);
+    await user.click(button('Reshape this conclusion'));
+    expect(await screen.findByText('Reshaped by you')).toBeVisible();
+
+    await openStep(user, 'Step 5: Story');
+    const story = await screen.findByRole('article');
+    expect(prompts.join()).not.toMatch(/divorc/i);
+    expect(story).toHaveTextContent('A Year in Honest Light');
+    expect(story).not.toHaveTextContent(/divorc/i);
+
+    await user.click(button('Copy'));
+    expect(await navigator.clipboard.readText()).not.toMatch(/divorc/i);
+    await user.click(button('Download .txt'));
+    await user.click(button('Download .md'));
+    expect(blobs).toHaveLength(2);
+    for (const blob of blobs) expect(await blob.text()).not.toMatch(/divorc/i);
+    click.mockRestore();
+
+    await openList(user);
+    const tick = screen.getByRole('checkbox', { name: /^OK to share/ });
+    expect(tick).not.toBeChecked();
+    await user.click(tick);
+    await openStep(user, 'Step 5: Story');
+    await refreshStory(user);
+    expect(prompts.at(-1)).toMatch(/divorce/);
   });
 });
 

@@ -51,6 +51,11 @@ export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
   'bad-response': 'sent back something unreadable. Try again.',
   waiting: 'is still reading. Its live answer will replace this one.',
   kept: 'answered after you started working, so your version was kept.',
+  stopped: 'was stopped because your entries changed.',
 };
 
 export const countLabel = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** Kept here, not with the sample text, so naming a sample does not download it. */
+export const SAMPLE_NAMES = { rich: 'Rich Year', thin: 'Thin Evidence' } as const;
+export type SampleId = keyof typeof SAMPLE_NAMES;

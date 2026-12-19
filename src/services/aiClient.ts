@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { FallbackReason, Provenance } from '../types';
 import { hashText } from '../utils/hash';
 import { createLruCache } from '../utils/lruCache';
@@ -21,6 +21,8 @@ export interface GenerateRequest {
   system: string;
   prompt: string;
   schema: Record<string, unknown>;
+  /** Aborts once the answer is no longer wanted: another model won, the deadline passed, or the user moved on. */
+  signal: AbortSignal;
 }
 export type Generate = (request: GenerateRequest) => Promise<string>;
 
@@ -28,9 +30,9 @@ export interface AiTask<T> {
   name: string;
   system: string;
   prompt: string;
-  schema: z.ZodType<T>;
+  schema: z.ZodMiniType<T>;
   /** Local result used when no live model is available. */
-  demo: () => T;
+  demo: () => T | Promise<T>;
 }
 export interface AiResult<T> extends Provenance {
   data: T;
@@ -56,7 +58,7 @@ const requestedWait = (error: unknown) =>
 const isOutOfCredit = (error: unknown) =>
   statusOf(error) === 402 || (statusOf(error) === 429 && error instanceof Error && /prepay|credits?\b/i.test(error.message));
 
-const isUnreadable = (error: unknown) => error instanceof z.ZodError || error instanceof SyntaxError;
+const isUnreadable = (error: unknown) => error instanceof z.core.$ZodError || error instanceof SyntaxError;
 
 function reasonFor(error: unknown): FallbackReason {
   const status = statusOf(error);
@@ -99,6 +101,7 @@ export function createAiClient({
       const isBusy = [429, 503].includes(statusOf(error) ?? 0);
       if (!isBusy || isHardFailure(error) || pause > MAX_RETRY_WAIT_MS) throw error;
       await sleep(pause);
+      request.signal.throwIfAborted();
       return route.generate(request);
     }
   }
@@ -121,6 +124,8 @@ export function createAiClient({
     if (early?.status === 'fulfilled') return early.value;
     if (early && isHardFailure(early.reason)) throw early.reason;
 
+    // A request the user cancelled says nothing about how fast the model is.
+    request.signal.throwIfAborted();
     restingUntil.set(first.model, Date.now() + REST_MS);
     const fallbackAnswer = finish(fallback, withRetry(fallback, request));
     if (early) return fallbackAnswer;
@@ -129,27 +134,52 @@ export function createAiClient({
     });
   }
 
-  return async function run<T>(task: AiTask<T>, { provider, routes, prepare }: Connection): Promise<AiResult<T>> {
+  /** Rejects only when the caller's own signal aborts. Every other problem gives the demo result. */
+  async function run<T>(
+    task: AiTask<T>,
+    { provider, routes, prepare }: Connection,
+    caller?: AbortSignal,
+  ): Promise<AiResult<T>> {
+    caller?.throwIfAborted();
     const cacheKey = hashText([provider, task.name, task.system, task.prompt].join('\n'));
     const read = (text: string) => task.schema.parse(JSON.parse(text));
     const saved = cache.get(cacheKey);
     if (saved) return { data: read(saved.text), source: 'live', provider, model: saved.model, cached: true, reason: null };
     if (!limiter.tryAcquire()) {
-      return { data: task.demo(), source: 'demo', provider, model: null, cached: false, reason: 'too-fast' };
+      return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: 'too-fast' };
     }
+    // Aborted when the caller cancels or this run ends, which stops the losing model and anything past the deadline.
+    const cancel = new AbortController();
+    const stop = () => cancel.abort(caller?.reason);
+    caller?.addEventListener('abort', stop);
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      cancel.signal.addEventListener('abort', () => reject(cancel.signal.reason));
+    });
     try {
       const { $schema: _dialect, ...schema } = z.toJSONSchema(task.schema);
-      const request = { system: task.system, prompt: task.prompt, schema };
+      const request = { system: task.system, prompt: task.prompt, schema, signal: cancel.signal };
       const answer = async () => {
         await prepare?.();
+        cancel.signal.throwIfAborted();
         return callModels(routes, request, read);
       };
       const tooSlow = wait(deadlineMs).then(() => Promise.reject(new Error('No answer in time')));
-      const { text, data, model } = await Promise.race([answer(), tooSlow]);
+      const { text, data, model } = await Promise.race([answer(), tooSlow, cancelled]);
       cache.set(cacheKey, { text, model });
       return { data, source: 'live', provider, model, cached: false, reason: null };
     } catch (error) {
-      return { data: task.demo(), source: 'demo', provider, model: null, cached: false, reason: reasonFor(error) };
+      caller?.throwIfAborted();
+      return { data: await task.demo(), source: 'demo', provider, model: null, cached: false, reason: reasonFor(error) };
+    } finally {
+      caller?.removeEventListener('abort', stop);
+      cancel.abort();
     }
+  }
+
+  /** Drops every saved answer. The request limit stays, so wiping is no way around it. */
+  const forget = () => {
+    cache.clear();
+    restingUntil.clear();
   };
+  return Object.assign(run, { forget });
 }

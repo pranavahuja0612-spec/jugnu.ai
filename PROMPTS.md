@@ -58,6 +58,12 @@ SAFETY
 - **429 retry and fallback:** one retry after 1 to 2 seconds, then a labelled demo result with "Try live again"
 - **Hard failures:** a 400, 401, 402, 403, or lost connection goes straight to the demo result, with no retry
 - **Slow samples:** after 1.5 seconds a labelled demo reflection shows, then the live answer replaces it unless the user has started working
+- **Cancelled requests:** the losing model, anything still running at the 20-second deadline, and any request the user has moved on from (new sample, clear, entry edit, new question) is aborted
+- **Small first load:** Ask, Plan, Story, and the demo engine download when first needed
 - **Burst limit:** 12 live requests a minute, then a labelled demo result
 - **Untrusted data:** user text is wrapped in `<untrusted_...>` tags with angle brackets escaped
 - **Empty, 2-word, and gibberish handling:** empty cannot be submitted, gibberish gets a helpful message, very short input gets admissions instead of insights
+
+## Hardening pass
+
+- **Prompt:** Insights with a userNote stay out of the Story unless the user ticks "OK to share" (default off); test that "divorce" in a note never reaches the title, chapters, copy or downloads. Load Three.js only on "Enter the 3D garden", lazy-load the Ask, Plan and Story tabs and the demo engine, switch to zod/mini, and pass an AbortSignal through every Generate call so the losing model and anything past the deadline is cancelled.
