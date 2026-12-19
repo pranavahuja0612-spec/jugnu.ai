@@ -1,6 +1,6 @@
 import type { FirebaseOptions } from 'firebase/app';
 
-export const GEMINI_MODEL = 'gemini-helium';
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 /**
  * Public Firebase web config. These values identify the project and are safe to publish.

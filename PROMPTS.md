@@ -11,7 +11,7 @@
 
 ## Runtime Gemini System Prompt & Rules
 
-- **Model:** `gemini-helium`, low thinking, requests not stored by Google when called with a key
+- **Model:** `gemini-3.5-flash-lite` through Firebase AI Logic
 - **Source of truth:** `src/services/prompts.ts` (wording) and `src/services/schemas.ts` (response shapes)
 - **Five tasks, each with its own strict schema:** reflection, answer, reshape, plan, story
 
