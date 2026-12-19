@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { Workspace } from '../hooks/useWorkspace';
 import { ACTION_TYPES, type ActionType, type Dare, type GardenZone, type Insight, type PlanAction } from '../types';
 import { dareKey } from '../utils/gardenState';
@@ -21,7 +22,7 @@ interface ActionCardProps {
   onToggleDare: (key: string) => void;
 }
 
-function ActionCard({ item, insight, dare, zone, isShareable, onOpenInsight, onToggleDare }: ActionCardProps) {
+const ActionCard = memo(function ActionCard({ item, insight, dare, zone, isShareable, onOpenInsight, onToggleDare }: ActionCardProps) {
   return (
     <li className="space-y-4 border-2 border-line bg-surface p-6">
       <p className="font-display text-4xl font-bold text-amber">{item.quarter}</p>
@@ -47,7 +48,7 @@ function ActionCard({ item, insight, dare, zone, isShareable, onOpenInsight, onT
       )}
     </li>
   );
-}
+});
 
 export function PlanTab({ workspace }: { workspace: Workspace }) {
   const { plan, insights, privacy, busy, dares, garden, actions } = workspace;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { STARTER_QUESTIONS } from '../data/demoResults';
 import type { Workspace } from '../hooks/useWorkspace';
 import type { Answer, LifeArea, Provenance } from '../types';
@@ -12,10 +12,10 @@ interface AnswerCardProps {
   answer: Answer;
   provenance: Provenance;
   privateIds: Set<string>;
-  onRetry: () => void;
+  onAsk: (question: string) => Promise<void>;
 }
 
-function AnswerCard({ answer, provenance, privateIds, onRetry }: AnswerCardProps) {
+const AnswerCard = memo(function AnswerCard({ answer, provenance, privateIds, onAsk }: AnswerCardProps) {
   return (
     <article className="space-y-5 border-2 border-line bg-surface p-6">
       <p className="text-lg text-muted">{answer.question}</p>
@@ -38,10 +38,10 @@ function AnswerCard({ answer, provenance, privateIds, onRetry }: AnswerCardProps
           </ul>
         </section>
       )}
-      <SourceTag provenance={provenance} onRetry={onRetry} />
+      <SourceTag provenance={provenance} onRetry={() => void onAsk(answer.question)} />
     </article>
   );
-}
+});
 
 function ReshapeForm({ workspace }: { workspace: Workspace }) {
   const { insights, challengeId, busy, actions } = workspace;
@@ -208,7 +208,7 @@ export function AskTab({ workspace }: { workspace: Workspace }) {
                 answer={value}
                 provenance={provenance}
                 privateIds={privateIds}
-                onRetry={() => void actions.ask(value.question)}
+                onAsk={actions.ask}
               />
             ))}
           </div>

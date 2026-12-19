@@ -1,4 +1,5 @@
 import { CloudFog, Footprints, Sparkles } from 'lucide-react';
+import { memo, useMemo } from 'react';
 import type { Workspace } from '../hooks/useWorkspace';
 import type { GardenView, GardenZone } from '../types';
 import { formatDate } from '../utils/dates';
@@ -38,12 +39,21 @@ function PanelHeading({ title, lead, onClose }: PanelHeadingProps) {
   );
 }
 
-function ZonePanel({ zone, view, workspace }: { zone: GardenZone; view: GardenView; workspace: Workspace }) {
-  const { entries, insights, dares, planIsCurrent, busy, confirmed, privacy, actions } = workspace;
+interface ZonePanelProps
+  extends Pick<Workspace, 'entries' | 'insights' | 'dares' | 'planIsCurrent' | 'confirmed' | 'privacy' | 'actions'> {
+  zone: GardenZone;
+  view: GardenView;
+  isDrafting: boolean;
+}
+
+/** Takes only the parts of the workspace it shows, so a change elsewhere does not draw it again. */
+const ZonePanel = memo(function ZonePanel({
+  zone, view, entries, insights, dares, planIsCurrent, isDrafting, confirmed, privacy, actions,
+}: ZonePanelProps) {
   const { area } = zone;
   const zoneInsights = insights.filter((insight) => insight.lifeArea === area);
   const zoneDares = dares.filter((dare) => dare.area === area);
-  const privateIds = new Set(entries.filter((entry) => entry.isPrivate).map((entry) => entry.id));
+  const privateIds = useMemo(() => new Set(entries.filter((entry) => entry.isPrivate).map((entry) => entry.id)), [entries]);
   const shareableIds = new Set(privacy.shareableInsights.map((insight) => insight.id));
   const quotedIds = new Set(zoneInsights.flatMap((insight) => insight.evidence.map((item) => item.entryId)));
   const loose = entries.filter((entry) => entry.lifeArea === area && !quotedIds.has(entry.id));
@@ -123,8 +133,8 @@ function ZonePanel({ zone, view, workspace }: { zone: GardenZone; view: GardenVi
           {!planIsCurrent && (
             <>
               <p className="text-lg text-muted">Dares come from your plan. Draft it here without leaving the garden.</p>
-              <Button disabled={busy.includes('plan') || insights.length === 0} onClick={() => void actions.buildPlan()}>
-                {busy.includes('plan') ? 'Drafting…' : 'Draft my dares'}
+              <Button disabled={isDrafting || insights.length === 0} onClick={() => void actions.buildPlan()}>
+                {isDrafting ? 'Drafting…' : 'Draft my dares'}
               </Button>
             </>
           )}
@@ -142,7 +152,8 @@ function ZonePanel({ zone, view, workspace }: { zone: GardenZone; view: GardenVi
               onLock={actions.toggleInsight}
               onChallenge={actions.challenge}
               onShareNote={actions.toggleNoteShare}
-              confirm={{ isConfirmed: confirmed.includes(insight.id), onToggle: actions.toggleConfirm }}
+              isConfirmed={confirmed.includes(insight.id)}
+              onConfirm={actions.toggleConfirm}
             />
           ))}
         </div>
@@ -161,11 +172,10 @@ function ZonePanel({ zone, view, workspace }: { zone: GardenZone; view: GardenVi
       )}
     </>
   );
-}
+});
 
 /** Lists what is locked without repeating the private words on screen. */
-function JarPanel({ workspace }: { workspace: Workspace }) {
-  const { entries, insights, actions } = workspace;
+const JarPanel = memo(function JarPanel({ entries, insights, actions }: Pick<Workspace, 'entries' | 'insights' | 'actions'>) {
   const locked = [
     ...entries
       .filter((entry) => entry.isPrivate)
@@ -213,11 +223,11 @@ function JarPanel({ workspace }: { workspace: Workspace }) {
       )}
     </>
   );
-}
+});
 
 /** Opens under the garden with everything about the chosen landmark. */
 export function GardenDrawer({ view, workspace }: { view: GardenView; workspace: Workspace }) {
-  const { garden, gardenFocus } = workspace;
+  const { garden, gardenFocus, entries, insights, dares, planIsCurrent, busy, confirmed, privacy, actions } = workspace;
   const zone = garden?.zones.find((item) => item.area === gardenFocus);
   if (!gardenFocus) {
     return (
@@ -228,7 +238,21 @@ export function GardenDrawer({ view, workspace }: { view: GardenView; workspace:
   }
   return (
     <section aria-label="Landmark details" className="space-y-6 border-x-2 border-b-2 border-line bg-surface p-5 sm:p-6">
-      {gardenFocus === 'jar' ? <JarPanel workspace={workspace} /> : zone && <ZonePanel zone={zone} view={view} workspace={workspace} />}
+      {gardenFocus === 'jar' && <JarPanel entries={entries} insights={insights} actions={actions} />}
+      {zone && (
+        <ZonePanel
+          zone={zone}
+          view={view}
+          entries={entries}
+          insights={insights}
+          dares={dares}
+          planIsCurrent={planIsCurrent}
+          isDrafting={busy.includes('plan')}
+          confirmed={confirmed}
+          privacy={privacy}
+          actions={actions}
+        />
+      )}
     </section>
   );
 }

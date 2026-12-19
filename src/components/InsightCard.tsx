@@ -1,4 +1,5 @@
 import { Check, Lock, LockOpen, MessageSquareWarning } from 'lucide-react';
+import { memo } from 'react';
 import type { Insight } from '../types';
 import { AREA_LABEL } from '../utils/labels';
 import { JugnuMascot } from './JugnuMascot';
@@ -11,15 +12,21 @@ interface InsightCardProps {
   onLock: (id: string) => void;
   onChallenge: (id: string) => void;
   onShareNote: (id: string) => void;
+  isConfirmed?: boolean;
   /** Set only in the garden, where saying "this rings true" adds a firefly. */
-  confirm?: { isConfirmed: boolean; onToggle: (id: string) => void };
+  onConfirm?: (id: string) => void;
 }
 
-/** One insight with its quotes. The garden and the list show the same card in slightly different words. */
-export function InsightCard({ insight, isShareable, privateIds, onLock, onChallenge, onShareNote, confirm }: InsightCardProps) {
+/**
+ * One insight with its quotes. The garden and the list show the same card in slightly different words.
+ * Memoised: it draws again only when one of its own props changes.
+ */
+export const InsightCard = memo(function InsightCard({
+  insight, isShareable, privateIds, onLock, onChallenge, onShareNote, isConfirmed = false, onConfirm,
+}: InsightCardProps) {
   const { id, title, finding, lifeArea, confidence, evidence, isPrivate, userNote, isNoteShared = false } = insight;
-  const lockText = confirm ? 'Lock in Secret Jar' : 'Mark private';
-  const challengeText = confirm ? 'Challenge / Reshape' : 'Challenge this';
+  const lockText = onConfirm ? 'Lock in Secret Jar' : 'Mark private';
+  const challengeText = onConfirm ? 'Challenge / Reshape' : 'Challenge this';
   return (
     <article
       id={`insight-${id}`}
@@ -57,13 +64,13 @@ export function InsightCard({ insight, isShareable, privateIds, onLock, onChalle
         <p className="text-base font-bold text-private">Stays out of the Story, because it draws on something private.</p>
       )}
       <div className="mt-auto flex flex-wrap gap-3">
-        {confirm && (
+        {onConfirm && (
           <Button
             size="small"
-            aria-pressed={confirm.isConfirmed}
+            aria-pressed={isConfirmed}
             aria-label={`Rings true: ${title}`}
-            className={confirm.isConfirmed ? 'border-amber text-amber' : ''}
-            onClick={() => confirm.onToggle(id)}
+            className={isConfirmed ? 'border-amber text-amber' : ''}
+            onClick={() => onConfirm(id)}
           >
             <Check aria-hidden size={18} /> Rings true
           </Button>
@@ -83,4 +90,4 @@ export function InsightCard({ insight, isShareable, privateIds, onLock, onChalle
       </div>
     </article>
   );
-}
+});

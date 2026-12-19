@@ -1,4 +1,5 @@
 import { BookOpen, Flame, Hammer, Leaf, Lock, Moon, PartyPopper, TreeDeciduous, type LucideIcon } from 'lucide-react';
+import { memo } from 'react';
 import type { GardenFocus, GardenState, GardenView, LifeArea } from '../types';
 import { lookOf } from '../utils/gardenState';
 import { AREA_DETAIL, AREA_LABEL, countLabel, LANDMARK_NAME, TIER_LABEL } from '../utils/labels';
@@ -23,7 +24,7 @@ interface LandmarkDockProps {
 const BASE = 'flex min-h-28 cursor-pointer flex-col items-start gap-1 border-2 p-3 text-left';
 
 /** Every landmark as a real button, so the garden works fully by keyboard and screen reader. */
-export function LandmarkDock({ garden, view, focus, onFocus }: LandmarkDockProps) {
+export const LandmarkDock = memo(function LandmarkDock({ garden, view, focus, onFocus }: LandmarkDockProps) {
   return (
     <div
       role="group"
@@ -76,4 +77,4 @@ export function LandmarkDock({ garden, view, focus, onFocus }: LandmarkDockProps
       </button>
     </div>
   );
-}
+});
