@@ -66,7 +66,7 @@ The two samples use prepared demo results. For your own notes, offline mode runs
 | Token budget | Before each request, long notes are shortened and entries are chosen to fit: the most relevant first, then an even spread across the year. | `src/utils/contextBudget.ts` |
 | Loaded when needed | The Gemini and Firebase code, the Ask, Plan, and Story steps, the demo engine, and the sample data download only when first used. With `zod/mini`, this cut the main bundle from 444 kB to 373 kB (144 kB to 124 kB gzipped), landing screen included. | `src/App.tsx`, `src/hooks/useWorkspace.ts`, `src/services/gemini.ts` |
 | Cancelled requests | Every model call carries an `AbortSignal`. It stops when you switch sample, clear, edit entries, or ask a new question, at the 20-second deadline, and for the model that loses the race. | `src/services/aiClient.ts`, `src/hooks/useWorkspace.ts` |
-| Draws only what changed | Insight, answer, and plan cards and the garden panels are memoised. The privacy check runs once per change and is shared with the Story's out-of-date check. | `src/components/InsightCard.tsx`, `src/hooks/useWorkspace.ts` |
+| Draws only what changed | Insight, answer, and plan cards and the garden panels are memoised. The Story's out-of-date check reuses the privacy check already made for the page, and each set of entries is fingerprinted once. | `src/components/InsightCard.tsx`, `src/hooks/useWorkspace.ts` |
 | Lazy 3D garden | Three.js stays out of the first page load and downloads only when the garden opens. Pixel ratio is capped at 2, drawing stops when the tab is hidden, off screen, or reduced motion is on, and GPU resources are freed when leaving. | `src/components/NightGarden.tsx`, `src/utils/gardenScene.ts` |
 
 ## Security
